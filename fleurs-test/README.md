@@ -1,0 +1,46 @@
+# Tiana Petals
+
+Application de boutique de fleurs développée avec PHP 8.3, Flight et PDO/MySQL.
+
+## Installation locale
+
+1. Installer les dépendances Composer avec `composer install`.
+2. Créer la base et ses tables à partir de `database/tiana_petals.sql`.
+3. Renseigner les variables `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` et `DB_PASSWORD` dans l’environnement ou dans un fichier `.env` local.
+4. Lancer le serveur de développement : `php -S localhost:8000 -t public`.
+
+La connexion PDO est centralisée dans `config/database.php`. Les mots de passe des comptes sont stockés avec `password_hash()` et vérifiés avec `password_verify()`.
+
+## Rôles et autorisations
+
+| Profil | Accès |
+| --- | --- |
+| Visiteur (non connecté) | Catalogue, inscription et connexion |
+| Client | Panier, commande, profil et historique personnels |
+| Utilisateur (équipe) | Saisie, consultation et suivi des commandes |
+| Gestionnaire | Tableau de bord, commandes, produits/promotions et gestion des clients |
+| Administrateur | Droits du gestionnaire et création/attribution des rôles internes |
+
+Le rôle visiteur est représenté par une absence de session et n’est pas enregistré en base. Les rôles internes ne peuvent pas être choisis lors d’une inscription publique. Les routes sensibles vérifient le rôle depuis la base à chaque requête ; les changements de droits prennent donc effet dès la requête suivante. Le dernier compte administrateur et le rôle de l’administrateur connecté ne peuvent pas être retirés depuis l’écran des rôles.
+
+## Données
+
+- `utilisateurs` contient les identifiants, les coordonnées et le rôle.
+- `clients` associe un profil client à un compte utilisateur.
+- `categories` définit les types de produits (`bouquet`, `fleur`), référencés par les produits.
+- `produits` contient prix, promotion, stock et image.
+- `commandes` relie un client à une commande ; `commande_articles` conserve les lignes et les prix au moment de l’achat.
+- `livreurs` référence les livreurs attribués aux commandes.
+
+Le script SQL conserve les données existantes et ajoute les rôles, catégories et relations requises. Effectuer une sauvegarde de la base avant toute mise à niveau.
+
+## Parcours principaux
+
+- Inscription client : `/inscription`; création et connexion d’un compte membre : `/connexion`.
+- Administration des commandes : `/admin/commandes`; les employés peuvent saisir une commande depuis cet écran.
+- Gestion des produits : `/admin/produits`.
+- Gestion des clients : `/admin/clients` (liste paginée, recherche, fiche, création, modification et suppression confirmée).
+- Gestion des comptes internes : `/admin/acces`, réservé aux administrateurs.
+- Le profil client permet la modification des informations et le changement de mot de passe après vérification de l’ancien mot de passe.
+
+Les mutations d’administration renvoient du JSON aux formulaires asynchrones. Le navigateur met à jour la vue et affiche un toast sans rechargement complet.

@@ -1,0 +1,44 @@
+[
+    {
+        "id": 1,
+        "nom": "Bouquet de lys",
+        "type": "bouquet",
+        "prix": 39.9,
+        "promo": 0
+    },
+    {
+        "id": 2,
+        "nom": "Bouquet de roses",
+        "type": "bouquet",
+        "prix": 49.9,
+        "promo": 20
+    },
+    {
+        "id": 3,
+        "nom": "Tournesols à l’unité",
+        "type": "fleur",
+        "prix": 5.5,
+        "promo": 0
+    },
+    {
+        "id": 4,
+        "nom": "Tulipes à l’unité",
+        "type": "fleur",
+        "prix": 3.5,
+        "promo": 10
+    },
+    {
+        "id": 5,
+        "nom": "Bouquet de tulipes",
+        "type": "bouquet",
+        "prix": 29.9,
+        "promo": 15
+    },
+    {
+        "id": 6,
+        "nom": "Bouquet lys + rose + orchidée",
+        "type": "bouquet",
+        "prix": 64.9,
+        "promo": 50
+    }
+]

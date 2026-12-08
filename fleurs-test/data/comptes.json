@@ -1,0 +1,20 @@
+[
+    {
+        "id": "client-demo",
+        "email": "demo@tianapetals.test",
+        "password_hash": "$2y$10$EUQz1Oy86E1qgk3YZfFGreLidzzQZU9IHjoqIecTBZBpIf.VpswAi",
+        "nom": "Client Démo",
+        "contact": "0600000000",
+        "adresse": "10 rue des Pivoines, Paris",
+        "role": "client"
+    },
+    {
+        "id": "admin-tiana",
+        "email": "admin@tianapetals.test",
+        "password_hash": "$2y$10$sbngmPtsyKNxYJz25lmYzOfr/B6poya0JpQBpMmWnkw0xBZToA.62",
+        "nom": "Administration Tiana Petals",
+        "contact": "",
+        "adresse": "",
+        "role": "admin"
+    }
+]
