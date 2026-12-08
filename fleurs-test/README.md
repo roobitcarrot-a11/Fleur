@@ -1,15 +1,14 @@
 # Tiana Petals
 
-Application de boutique de fleurs développée avec PHP 8.3, Flight et PDO/MySQL.
+Application de boutique de fleurs développée avec PHP 8.3, Flight et PDO/SQLite.
 
 ## Installation locale
 
 1. Installer les dépendances Composer avec `composer install`.
-2. Créer la base et ses tables à partir de `database/tiana_petals.sql`.
-3. Renseigner les variables `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` et `DB_PASSWORD` dans l’environnement ou dans un fichier `.env` local.
-4. Lancer le serveur de développement : `php -S localhost:8000 -t public`.
+2. Vérifier que l’extension PHP `pdo_sqlite` est activée.
+3. Lancer le serveur de développement : `php -S localhost:8000 -t public`.
 
-La connexion PDO est centralisée dans `config/database.php`. Les mots de passe des comptes sont stockés avec `password_hash()` et vérifiés avec `password_verify()`.
+La connexion PDO est centralisée dans `config/database.php`. Au premier lancement, elle crée `petal.db` à la racine du projet, initialise les tables et importe les produits de démonstration présents dans `data/produits.json`. Les mots de passe des comptes sont stockés avec `password_hash()` et vérifiés avec `password_verify()`.
 
 ## Rôles et autorisations
 

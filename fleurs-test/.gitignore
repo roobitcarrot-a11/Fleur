@@ -1,1 +1,4 @@
-.env
+/\.env
+/petal.db
+/petal.db-shm
+/petal.db-wal

@@ -1,0 +1,138 @@
+PRAGMA foreign_keys = ON;
+
+-- ---------- ROLE ----------
+CREATE TABLE IF NOT EXISTS role (
+    id_role  INTEGER PRIMARY KEY AUTOINCREMENT,
+    code     TEXT NOT NULL UNIQUE,
+    libelle  TEXT NOT NULL
+);
+
+INSERT OR IGNORE INTO role (id_role, code, libelle) VALUES
+    (1, 'CLIENT',       'Client'),
+    (2, 'UTILISATEUR',  'Utilisateur'),
+    (3, 'GESTIONNAIRE', 'Gestionnaire'),
+    (4, 'ADMIN',        'Administrateur');
+
+-- ---------- UTILISATEUR ----------
+CREATE TABLE IF NOT EXISTS utilisateur (
+    id_utilisateur     INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_role            INTEGER NOT NULL DEFAULT 1 REFERENCES role (id_role),
+    nom                TEXT NOT NULL,
+    email              TEXT NOT NULL UNIQUE,
+    telephone          TEXT NOT NULL,
+    adresse_livraison  TEXT NOT NULL,
+    mot_de_passe       TEXT NOT NULL,      -- hash (bcrypt/argon2), jamais en clair
+    date_creation      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    date_modification  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_utilisateur_role ON utilisateur (id_role);
+
+-- ---------- CLIENT ----------
+CREATE TABLE IF NOT EXISTS client (
+    id_client       INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_utilisateur  INTEGER NOT NULL UNIQUE
+        REFERENCES utilisateur (id_utilisateur) ON DELETE CASCADE ON UPDATE CASCADE,
+    date_creation   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- ---------- CATEGORIE ----------
+CREATE TABLE IF NOT EXISTS categorie (
+    id_categorie   INTEGER PRIMARY KEY AUTOINCREMENT,
+    code           TEXT NOT NULL UNIQUE,
+    libelle        TEXT NOT NULL UNIQUE,
+    date_creation  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT OR IGNORE INTO categorie (id_categorie, code, libelle) VALUES
+    (1, 'BOUQUET', 'Bouquet'),
+    (2, 'FLEUR',   'Fleur à l’unité');
+
+-- ---------- PRODUIT ----------
+CREATE TABLE IF NOT EXISTS produit (
+    id_produit         INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_categorie       INTEGER NOT NULL
+        REFERENCES categorie (id_categorie) ON DELETE RESTRICT ON UPDATE CASCADE,
+    nom                TEXT NOT NULL,
+    prix               NUMERIC NOT NULL,
+    promo              INTEGER NOT NULL DEFAULT 0,     -- pourcentage de réduction
+    stock              INTEGER NOT NULL DEFAULT 0,
+    image_path         TEXT,
+    description        TEXT,
+    actif              INTEGER NOT NULL DEFAULT 1,     -- 1 = actif, 0 = inactif
+    date_creation      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    date_modification  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_produit_categorie ON produit (id_categorie);
+CREATE INDEX IF NOT EXISTS idx_produit_promo ON produit (promo);
+
+-- ---------- LIVREUR ----------
+CREATE TABLE IF NOT EXISTS livreur (
+    id_livreur     INTEGER PRIMARY KEY AUTOINCREMENT,
+    nom            TEXT NOT NULL UNIQUE,
+    actif          INTEGER NOT NULL DEFAULT 1,
+    date_creation  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- ---------- MODE DE PAIEMENT ----------
+CREATE TABLE IF NOT EXISTS mode_paiement (
+    id_mode_paiement  INTEGER PRIMARY KEY AUTOINCREMENT,
+    code              TEXT NOT NULL UNIQUE,
+    libelle           TEXT NOT NULL
+);
+
+INSERT OR IGNORE INTO mode_paiement (id_mode_paiement, code, libelle) VALUES
+    (1, 'MOBILE_MONEY', 'Mobile money'),
+    (2, 'CASH',         'Paiement à la livraison');
+
+-- ---------- STATUT DE COMMANDE ----------
+CREATE TABLE IF NOT EXISTS statut_commande (
+    id_statut  INTEGER PRIMARY KEY AUTOINCREMENT,
+    code       TEXT NOT NULL UNIQUE,
+    libelle    TEXT NOT NULL
+);
+
+INSERT OR IGNORE INTO statut_commande (id_statut, code, libelle) VALUES
+    (1, 'EN_ATTENTE', 'En attente'),
+    (2, 'EN_COURS',   'En cours'),
+    (3, 'LIVRE',      'Livré'),
+    (4, 'ANNULE',     'Annulé');
+
+-- ---------- COMMANDE ----------
+CREATE TABLE IF NOT EXISTS commande (
+    id_commande         INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_client           INTEGER NOT NULL
+        REFERENCES client (id_client) ON DELETE RESTRICT ON UPDATE CASCADE,
+    id_livreur          INTEGER
+        REFERENCES livreur (id_livreur) ON DELETE SET NULL ON UPDATE CASCADE,
+    id_mode_paiement    INTEGER NOT NULL REFERENCES mode_paiement (id_mode_paiement),
+    id_statut           INTEGER NOT NULL DEFAULT 1 REFERENCES statut_commande (id_statut),
+    reference           TEXT NOT NULL UNIQUE,
+    adresse_livraison   TEXT NOT NULL,
+    paiement_reference  TEXT,
+    montant_total       NUMERIC NOT NULL,
+    date_creation       TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    date_modification   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_commande_client ON commande (id_client);
+CREATE INDEX IF NOT EXISTS idx_commande_livreur ON commande (id_livreur);
+CREATE INDEX IF NOT EXISTS idx_commande_statut ON commande (id_statut);
+CREATE INDEX IF NOT EXISTS idx_commande_date_creation ON commande (date_creation);
+
+-- ---------- ARTICLE DE COMMANDE ----------
+-- nom_produit et prix_unitaire sont copiés au moment de la commande (historique)
+CREATE TABLE IF NOT EXISTS commande_article (
+    id_commande_article  INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_commande          INTEGER NOT NULL
+        REFERENCES commande (id_commande) ON DELETE CASCADE ON UPDATE CASCADE,
+    id_produit           INTEGER
+        REFERENCES produit (id_produit) ON DELETE SET NULL ON UPDATE CASCADE,
+    nom_produit          TEXT NOT NULL,
+    prix_unitaire        NUMERIC NOT NULL,
+    quantite             INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE INDEX IF NOT EXISTS idx_commande_article_commande ON commande_article (id_commande);
+CREATE INDEX IF NOT EXISTS idx_commande_article_produit ON commande_article (id_produit);

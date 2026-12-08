@@ -16,7 +16,7 @@ final class AdminAccessController extends BaseController
             'SELECT id, nom, email, `role`, date_creation
              FROM utilisateurs
              WHERE `role` IN (\'utilisateur\', \'gestionnaire\', \'admin\')
-             ORDER BY FIELD(`role`, \'admin\', \'gestionnaire\', \'utilisateur\'), nom, id'
+             ORDER BY CASE `role` WHEN \'admin\' THEN 1 WHEN \'gestionnaire\' THEN 2 ELSE 3 END, nom, id'
         );
         $this->renderPage('admin_access', 'Comptes et rôles', [
             'comptes' => $statement->fetchAll(),
@@ -132,8 +132,8 @@ final class AdminAccessController extends BaseController
 
     private function isDuplicateEmail(PDOException $exception): bool
     {
-        return $exception->getCode() === '23000'
-            && (int) ($exception->errorInfo[1] ?? 0) === 1062;
+        return ($exception->getCode() === '23000' && (int) ($exception->errorInfo[1] ?? 0) === 1062)
+            || str_contains(strtolower($exception->getMessage()), 'unique constraint failed');
     }
 
     /**
