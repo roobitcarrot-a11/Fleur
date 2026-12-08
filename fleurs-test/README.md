@@ -8,6 +8,8 @@ Application de boutique de fleurs développée avec PHP 8.3, Flight et PDO/SQLit
 2. Vérifier que l’extension PHP `pdo_sqlite` est activée.
 3. Lancer le serveur de développement : `php -S localhost:8000 -t public`.
 
+Le point d’entrée `public/index.php` charge `config/bootstrap.php` pour initialiser l’application. Les routes sont déclarées dans `config/routes.php`.
+
 La connexion PDO est centralisée dans `config/database.php`. Au premier lancement, elle crée `petal.db` à la racine du projet, initialise les tables et importe les produits de démonstration présents dans `data/produits.json`. Les mots de passe des comptes sont stockés avec `password_hash()` et vérifiés avec `password_verify()`.
 
 ## Rôles et autorisations
