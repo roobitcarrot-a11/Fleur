@@ -7,6 +7,15 @@ final class AdminController extends BaseController
     private const ORDER_PAGE_SIZE = 15;
     private const PRODUCT_PAGE_SIZE = 12;
 
+    private const STATUSES = [
+        'en attente' => 'En attente que le livreur reçoive la commande',
+        'en cours' => 'Le livreur est en route',
+        'livré' => 'Le livreur a reçu le paiement et livré au client',
+        'annulé' => 'Le client n’a pas pris la commande',
+    ];
+
+    private const COURIERS = ['Marouane', 'Tsiry', 'Rivelio'];
+
     public function __construct(array $config, PDO $pdo)
     {
         parent::__construct($config, $pdo);
@@ -142,7 +151,7 @@ final class AdminController extends BaseController
             $parameters['description'] = '%' . $search . '%';
         }
         if ($type !== '') {
-            $conditions[] = '\`type\` = :type';
+            $conditions[] = '`type` = :type';
             $parameters['type'] = $type;
         }
         $where = implode(' AND ', $conditions);
@@ -153,7 +162,7 @@ final class AdminController extends BaseController
         $page = max(1, (int) ($this->queryString('page') ?: 1));
         $page = min($page, $totalPages);
         $productStatement = $this->pdo->prepare(
-            'SELECT id, nom, \`type\`, prix, promo, stock, image_path, description
+            'SELECT id, nom, `type`, prix, promo, stock, image_path, description
              FROM produits
              WHERE ' . $where . '
              ORDER BY ' . $sortColumns[$sort] . ' ' . strtoupper($direction) . ', id DESC
@@ -187,7 +196,7 @@ final class AdminController extends BaseController
             'sort' => $sort,
             'direction' => $direction,
             'page' => $page,
-            'totalPages' => $totalProducts,
+            'totalPages' => $totalPages,
             'totalProducts' => $totalProducts,
             'oldInput' => $this->consumeOldInput(),
         ]);
@@ -361,7 +370,7 @@ final class AdminController extends BaseController
         }
 
         $statement = $this->pdo->prepare(
-            'INSERT INTO produits (nom, \`type\`, prix, promo, stock, image_path, description)
+            'INSERT INTO produits (nom, `type`, prix, promo, stock, image_path, description)
              VALUES (:nom, :type, :prix, :promo, :stock, :image_path, :description)'
         );
         try {
@@ -423,7 +432,7 @@ final class AdminController extends BaseController
 
         $updateStatement = $this->pdo->prepare(
             'UPDATE produits
-             SET nom = :nom, \`type\` = :type, prix = :prix, promo = :promo,
+             SET nom = :nom, `type` = :type, prix = :prix, promo = :promo,
                  stock = :stock, description = :description,
                  image_path = COALESCE(:image_path, image_path)
              WHERE id = :id AND actif = 1'
@@ -590,7 +599,7 @@ final class AdminController extends BaseController
         // Delegated to ProductModel in the products() method
         // This method is kept for any remaining direct usage
         $statement = $this->pdo->query(
-            'SELECT id, nom, \`type\`, prix, promo, stock, image_path, description
+            'SELECT id, nom, `type`, prix, promo, stock, image_path, description
              FROM produits
              WHERE actif = 1
              ORDER BY id'

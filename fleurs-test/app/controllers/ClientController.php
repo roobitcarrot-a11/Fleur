@@ -16,6 +16,13 @@ final class ClientController extends BaseController
     private CartModel $cartModel;
     private ProductModel $productModel;
 
+    private function currentClient(): ?array
+    {
+        $client = $_SESSION['client'] ?? null;
+
+        return is_array($client) && isset($client['id'], $client['email'], $client['role']) ? $client : null;
+    }
+
     public function registerForm(): void
     {
         if ($this->currentClient() !== null) {
@@ -70,34 +77,7 @@ final class ClientController extends BaseController
         }
 
         try {
-            $user = $this->userModel->create($name, $email, $telephone, $address, $password);
-            // Auto-login after registration
-            $statement = $this->pdo->prepare(
-                'SELECT u.id, u.nom, u.email, u.telephone, u.adresse_livraison,
-                        u.mot_de_passe, u.`role`, c.utilisateur_id AS client_id
-                 FROM utilisateurs AS u
-                 LEFT JOIN clients AS c ON c.utilisateur_id = u.id
-                 WHERE u.email = :email
-                 LIMIT 1'
-            );
-            $statement->execute(['email' => $email]);
-            $account = $statement->fetch();
-
-            if ($account !== false) {
-                session_regenerate_id(true);
-                unset($_SESSION['csrf_token']);
-                $_SESSION['client'] = [
-                    'id' => (int) $account['id'],
-                    'nom' => (string) $account['nom'],
-                    'email' => (string) $account['email'],
-                    'contact' => (string) $account['telephone'],
-                    'adresse' => (string) $account['adresse_livraison'],
-                    'role' => (string) $account['role'],
-                ];
-
-                $this->setFlash('success', 'Votre compte client est créé. Vous pouvez maintenant vous connecter.');
-                Flight::redirect('/connexion', 303);
-            }
+            $this->userModel->create($name, $email, $telephone, $address, password_hash($password, PASSWORD_DEFAULT));
         } catch (\PDOException $exception) {
             if (
                 ($exception->getCode() === '23000' && (int) ($exception->errorInfo[1] ?? 0) === 1062)
@@ -109,6 +89,9 @@ final class ClientController extends BaseController
             }
             throw $exception;
         }
+
+        $this->setFlash('success', 'Votre compte client est créé. Vous pouvez maintenant vous connecter.');
+        Flight::redirect('/connexion', 303);
     }
 
     public function loginForm(): void
@@ -249,7 +232,7 @@ final class ClientController extends BaseController
             return;
         }
 
-        $this->cartModel->add($productId, $product['nom'], (float) $product['prix_final'], $quantity);
+        $this->cartModel->add($productId, $quantity);
         $this->setFlash('success', $product['nom'] . ' a été ajouté au panier.');
         Flight::redirect('/panier', 303);
     }
@@ -343,24 +326,7 @@ final class ClientController extends BaseController
             return;
         }
 
-        $cartItems = $this->cartModel->getItems();
-        $articles = [];
-
-        foreach ($cartItems as $productId => $quantity) {
-            $product = $this->productModel->findById((int) $productId);
-            if ($product === null) {
-                $articles = [];
-                break;
-            }
-            $articles[] = [
-                'produit_id' => (int) $productId,
-                'produit' => $product,
-                'quantite' => $quantity,
-                'prix_unitaire' => (float) $product['prix_final'],
-                'sous_total' => round((float) $product['prix_final'] * $quantity, 2),
-            ];
-        }
-
+        $articles = $this->checkoutItems();
         if ($articles === [] || $this->hasUnavailableProducts($articles)) {
             $this->setFlash('info', 'Votre panier est vide ou contient un produit indisponible.');
             Flight::redirect('/panier', 303);
@@ -384,24 +350,7 @@ final class ClientController extends BaseController
             return;
         }
 
-        $cartItems = $this->cartModel->getItems();
-        $articles = [];
-
-        foreach ($cartItems as $productId => $quantity) {
-            $product = $this->productModel->findById((int) $productId);
-            if ($product === null) {
-                $articles = [];
-                break;
-            }
-            $articles[] = [
-                'produit_id' => (int) $productId,
-                'produit' => $product,
-                'quantite' => $quantity,
-                'prix_unitaire' => (float) $product['prix_final'],
-                'sous_total' => round((float) $product['prix_final'] * $quantity, 2),
-            ];
-        }
-
+        $articles = $this->checkoutItems();
         if ($articles === [] || $this->hasUnavailableProducts($articles)) {
             $this->setFlash('error', 'Aucun article disponible à commander.');
             Flight::redirect('/panier', 303);
@@ -443,14 +392,152 @@ final class ClientController extends BaseController
             (float) $this->itemsTotal($articles)
         );
 
-        // Clear cart
-        $this->cartModel->clear();
-
-        // Remove direct purchase session
-        unset($_SESSION['achat_direct']);
+        if (isset($_SESSION['achat_direct'])) {
+            unset($_SESSION['achat_direct']);
+        } else {
+            $this->cartModel->clear();
+        }
 
         $this->setFlash('success', 'Commande ' . $reference . ' enregistrée. Elle est en attente de traitement.');
         Flight::redirect('/profil', 303);
+    }
+
+    private function saveProfile(string $returnTo): void
+    {
+        if (!$this->requireCsrf($returnTo)) {
+            return;
+        }
+        if (!$this->requireClient($returnTo)) {
+            return;
+        }
+
+        $name = $this->postString('nom');
+        $contact = $this->postString('contact');
+        $address = $this->postString('adresse');
+        $oldPassword = $this->postRawString('ancien_mot_de_passe');
+        $newPassword = $this->postRawString('nouveau_mot_de_passe');
+        $passwordConfirmation = $this->postRawString('confirmation_mot_de_passe');
+        $oldInput = ['nom' => $name, 'contact' => $contact, 'adresse' => $address];
+
+        if (
+            $name === ''
+            || $contact === ''
+            || $address === ''
+            || strlen($name) > 120
+            || strlen($contact) > 40
+            || strlen($address) > 500
+        ) {
+            $this->setFlash('error', 'Le nom, le contact et l’adresse de livraison sont obligatoires.', $oldInput);
+            Flight::redirect($returnTo, 303);
+            return;
+        }
+
+        $client = $this->currentClient();
+        $clientId = filter_var($client['id'] ?? null, FILTER_VALIDATE_INT);
+        $accountStatement = $this->pdo->prepare(
+            'SELECT mot_de_passe FROM utilisateurs WHERE id = :id LIMIT 1'
+        );
+        $accountStatement->execute(['id' => $clientId === false ? 0 : $clientId]);
+        $account = $accountStatement->fetch();
+
+        if ($clientId === false || $account === false) {
+            $_SESSION = [];
+            $this->setFlash('error', 'Votre session a expiré. Veuillez vous reconnecter.');
+            Flight::redirect('/connexion', 303);
+            return;
+        }
+
+        $changingPassword = $oldPassword !== '' || $newPassword !== '' || $passwordConfirmation !== '';
+        $passwordHash = (string) $account['mot_de_passe'];
+        if ($changingPassword) {
+            if (
+                $oldPassword === ''
+                || !password_verify($oldPassword, $passwordHash)
+            ) {
+                $this->setFlash('error', 'Le mot de passe actuel est incorrect.', $oldInput);
+                Flight::redirect($returnTo, 303);
+                return;
+            }
+            if (
+                strlen($newPassword) < 8
+                || strlen($newPassword) > 72
+                || $newPassword !== $passwordConfirmation
+            ) {
+                $this->setFlash('error', 'Le nouveau mot de passe doit contenir entre 8 et 72 octets et les deux saisies doivent correspondre.', $oldInput);
+                Flight::redirect($returnTo, 303);
+                return;
+            }
+            $passwordHash = password_hash($newPassword, PASSWORD_DEFAULT);
+        }
+
+        $updateStatement = $this->pdo->prepare(
+            'UPDATE utilisateurs
+             SET nom = :nom, telephone = :telephone, adresse_livraison = :adresse,
+                 mot_de_passe = :mot_de_passe
+             WHERE id = :id'
+        );
+        $updateStatement->execute([
+            'nom' => $name,
+            'telephone' => $contact,
+            'adresse' => $address,
+            'mot_de_passe' => $passwordHash,
+            'id' => $clientId,
+        ]);
+
+        $_SESSION['client']['nom'] = $name;
+        $_SESSION['client']['contact'] = $contact;
+        $_SESSION['client']['adresse'] = $address;
+        $this->setFlash('success', 'Votre profil a été mis à jour.');
+        Flight::redirect($returnTo, 303);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function checkoutItems(): array
+    {
+        $directPurchase = $_SESSION['achat_direct'] ?? null;
+        if (
+            is_array($directPurchase)
+            && isset($directPurchase['produit_id'], $directPurchase['quantite'])
+            && is_int($directPurchase['produit_id'])
+            && is_int($directPurchase['quantite'])
+        ) {
+            $product = $this->productModel->findById($directPurchase['produit_id']);
+            if ($product === null) {
+                return [[
+                    'produit_id' => $directPurchase['produit_id'],
+                    'produit' => null,
+                    'quantite' => $directPurchase['quantite'],
+                    'prix_unitaire' => 0.0,
+                    'sous_total' => 0.0,
+                ]];
+            }
+
+            $unitPrice = (float) $product['prix_final'];
+            return [[
+                'produit_id' => $directPurchase['produit_id'],
+                'produit' => $product,
+                'quantite' => $directPurchase['quantite'],
+                'prix_unitaire' => $unitPrice,
+                'sous_total' => round($unitPrice * $directPurchase['quantite'], 2),
+            ]];
+        }
+
+        $items = [];
+        foreach ($this->cartModel->getItems() as $productId => $quantity) {
+            $product = $this->productModel->findById((int) $productId);
+            $unitPrice = $product === null ? 0.0 : (float) $product['prix_final'];
+            $items[] = [
+                'produit_id' => (int) $productId,
+                'produit' => $product,
+                'quantite' => $quantity,
+                'prix_unitaire' => $unitPrice,
+                'sous_total' => round($unitPrice * $quantity, 2),
+            ];
+        }
+
+        return $items;
     }
 
     private function renderProfile(bool $showOrders): void
@@ -502,5 +589,23 @@ final class ClientController extends BaseController
             }
         }
         return false;
+    }
+
+    private function safeLocalPath(mixed $path): string
+    {
+        if (!is_string($path) || !str_starts_with($path, '/') || str_starts_with($path, '//')) {
+            return '/profil';
+        }
+
+        return $path;
+    }
+
+    private function homeForRole(string $role): string
+    {
+        return match ($role) {
+            'utilisateur' => '/admin/commandes',
+            'gestionnaire', 'admin' => '/admin',
+            default => '/profil',
+        };
     }
 }

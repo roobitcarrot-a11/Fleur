@@ -2,71 +2,73 @@
 
 class CartModel
 {
-    protected array $items = [];
+    private const MAX_QUANTITY = 99;
 
-    public function __construct(array $items = [])
+    public function add(int $productId, int $quantity): void
     {
-        $this->items = $items;
-    }
-
-    public function add(int $productId, string $productName, float $unitPrice, int $quantity): void
-    {
-        $key = (string) $productId;
-        $this->items[$key] = ($this->items[$key] ?? 0) + $quantity;
+        $cart = $this->sessionCart();
+        $cart[$productId] = ($cart[$productId] ?? 0) + $quantity;
+        $_SESSION['panier'] = $cart;
     }
 
     public function update(int $productId, int $quantity): void
     {
-        $key = (string) $productId;
-        if (isset($this->items[$key])) {
-            $this->items[$key] = $quantity;
+        $cart = $this->sessionCart();
+        if (isset($cart[$productId])) {
+            $cart[$productId] = $quantity;
+            $_SESSION['panier'] = $cart;
         }
     }
 
     public function remove(int $productId): void
     {
-        $key = (string) $productId;
-        unset($this->items[$key]);
+        $cart = $this->sessionCart();
+        unset($cart[$productId]);
+        $_SESSION['panier'] = $cart;
     }
 
     public function clear(): void
     {
-        $this->items = [];
+        $_SESSION['panier'] = [];
     }
 
+    /**
+     * @return array<int, int>
+     */
     public function getItems(): array
     {
-        return $this->items;
+        return $this->sessionCart();
     }
 
     public function getQuantity(int $productId): int
     {
-        return $this->items[(string) $productId] ?? 0;
+        return $this->sessionCart()[$productId] ?? 0;
     }
 
-    public function getTotalQuantity(): int
+    /**
+     * @return array<int, int>
+     */
+    private function sessionCart(): array
     {
-        $total = 0;
-        foreach ($this->items as $quantity) {
-            if (is_int($quantity) && $quantity > 0) {
-                $total += $quantity;
+        $cart = $_SESSION['panier'] ?? [];
+        if (!is_array($cart)) {
+            return [];
+        }
+
+        $validCart = [];
+        foreach ($cart as $productId => $quantity) {
+            $validId = filter_var((string) $productId, FILTER_VALIDATE_INT);
+            if (
+                $validId !== false
+                && $validId > 0
+                && is_int($quantity)
+                && $quantity > 0
+                && $quantity <= self::MAX_QUANTITY
+            ) {
+                $validCart[$validId] = $quantity;
             }
         }
-        return $total;
-    }
 
-    public function getTotalPrice(float $unitPrice): float
-    {
-        return round($unitPrice * $this->getTotalQuantity(), 2);
-    }
-
-    public function hasProduct(int $productId): bool
-    {
-        return isset($this->items[(string) $productId]) && $this->items[(string) $productId] > 0;
-    }
-
-    public function isValidQuantity(int $quantity): bool
-    {
-        return is_int($quantity) && $quantity > 0 && $quantity <= 99;
+        return $validCart;
     }
 }

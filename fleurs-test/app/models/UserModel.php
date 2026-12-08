@@ -159,8 +159,9 @@ class UserModel
             'email' => (string) $data['email'],
             'telephone' => (string) $data['telephone'],
             'adresse_livraison' => (string) $data['adresse_livraison'],
+            'mot_de_passe' => (string) ($data['mot_de_passe'] ?? ''),
             'role' => (string) $data['role'],
-            'client_id' => is_int($data['client_id']) ? (int) $data['client_id'] : null,
+            'client_id' => isset($data['client_id']) && $data['client_id'] !== null ? (int) $data['client_id'] : null,
         ];
     }
 }

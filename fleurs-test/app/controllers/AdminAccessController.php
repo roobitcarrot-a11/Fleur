@@ -20,9 +20,15 @@ final class AdminAccessController extends BaseController
             return;
         }
 
-        $comptes = $this->userModel->getClients(null);
+        $statement = $this->pdo->query(
+            'SELECT id, nom, email, `role`, date_creation
+             FROM utilisateurs
+             WHERE `role` IN (\'utilisateur\', \'gestionnaire\', \'admin\')
+             ORDER BY CASE `role` WHEN \'admin\' THEN 1 WHEN \'gestionnaire\' THEN 2 ELSE 3 END, nom, id'
+        );
+
         $this->renderPage('admin_access', 'Comptes et rôles', [
-            'comptes' => $comptes,
+            'comptes' => $statement->fetchAll(),
             'oldInput' => $this->consumeOldInput(),
         ]);
     }

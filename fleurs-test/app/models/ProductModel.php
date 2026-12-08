@@ -45,7 +45,7 @@ class ProductModel
         }
 
         if ($type !== '') {
-            $conditions[] = '\`type\` = :type';
+            $conditions[] = '`type` = :type';
             $parameters['type'] = $type;
         }
 
