@@ -6,6 +6,14 @@ final class ClientManagementController extends BaseController
 {
     private const PAGE_SIZE = 12;
 
+    public function __construct(array $config, PDO $pdo)
+    {
+        parent::__construct($config, $pdo);
+        $this->userModel = new UserModel($pdo);
+    }
+
+    private UserModel $userModel;
+
     public function index(): void
     {
         if (!$this->requireManager('/admin/clients')) {
@@ -57,7 +65,9 @@ final class ClientManagementController extends BaseController
         $clientsStatement->bindValue(':limit', self::PAGE_SIZE, PDO::PARAM_INT);
         $clientsStatement->bindValue(':offset', $offset, PDO::PARAM_INT);
         $clientsStatement->execute();
-        $clients = $clientsStatement->fetchAll();
+        $clients = $clientsStatement->fetchAll(\PDO::FETCH_ASSOC);
+
+        // Add order counts from JSON store
         $orderCounts = [];
         foreach (JsonStore::readList($this->config['paths']['orders']) as $order) {
             $orderClientId = filter_var($order['client_id'] ?? null, FILTER_VALIDATE_INT);
@@ -101,11 +111,12 @@ final class ClientManagementController extends BaseController
             return;
         }
 
-        $client = $this->findClient($id);
+        $client = $this->userModel->findClient($id);
         if ($client === null) {
             Flight::response()->status(404);
         }
 
+        // Load orders for this client from JSON store
         $orders = [];
         if ($client !== null) {
             $databaseOrders = $this->pdo->prepare(
@@ -142,7 +153,7 @@ final class ClientManagementController extends BaseController
             return;
         }
 
-        $client = $this->findClient($id);
+        $client = $this->userModel->findClient($id);
         if ($client === null) {
             Flight::response()->status(404);
         }
@@ -185,7 +196,7 @@ final class ClientManagementController extends BaseController
             );
             $insertClient->execute(['id' => $clientId]);
             $this->pdo->commit();
-        } catch (PDOException $exception) {
+        } catch (\PDOException $exception) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
@@ -225,8 +236,8 @@ final class ClientManagementController extends BaseController
             return;
         }
 
-        if ($clientId === null || $this->findClient((string) $clientId) === null) {
-            $this->finishAction('error', 'Ce client n’existe plus.', '/admin/clients');
+        if ($clientId === null || $this->userModel->findClient((string) $clientId) === null) {
+            $this->finishAction('error', 'Ce client n\u2019existe plus.', '/admin/clients');
             return;
         }
 
@@ -250,7 +261,7 @@ final class ClientManagementController extends BaseController
             $update = $this->pdo->prepare($sql);
             $update->execute($parameters);
             $this->pdo->commit();
-        } catch (PDOException $exception) {
+        } catch (\PDOException $exception) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
@@ -287,8 +298,8 @@ final class ClientManagementController extends BaseController
             $this->finishAction('error', 'Confirmez la suppression du client.', $returnTo);
             return;
         }
-        if ($this->findClient((string) $clientId) === null) {
-            $this->finishAction('error', 'Ce client n’existe plus.', '/admin/clients');
+        if ($this->userModel->findClient((string) $clientId) === null) {
+            $this->finishAction('error', 'Ce client n\u2019existe plus.', '/admin/clients');
             return;
         }
 
@@ -324,7 +335,7 @@ final class ClientManagementController extends BaseController
             );
             $deleteUser->execute(['id' => $clientId]);
             $this->pdo->commit();
-        } catch (PDOException $exception) {
+        } catch (\PDOException $exception) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
@@ -386,7 +397,7 @@ final class ClientManagementController extends BaseController
         ) {
             $this->finishAction(
                 'error',
-                'Vérifiez le nom, l’adresse e-mail, le contact, l’adresse de livraison et le mot de passe demandé.',
+                'Vérifiez le nom, l\u2019adresse e-mail, le contact, l\u2019adresse de livraison et le mot de passe demandé.',
                 $requirePassword ? '/admin/clients/nouveau' : $this->formReturnUrl(),
                 $this->oldInput($values, $this->postPositiveInteger('client_id'))
             );
@@ -431,7 +442,8 @@ final class ClientManagementController extends BaseController
         string $redirect,
         array $oldInput = [],
         bool $refresh = false
-    ): void {
+    ): void
+    {
         if ($this->wantsJsonResponse()) {
             $this->sendJsonResponse($type === 'success' ? 200 : 422, [
                 'ok' => $type === 'success',
@@ -457,7 +469,7 @@ final class ClientManagementController extends BaseController
         $statement->bindValue(':telephone', $pattern, PDO::PARAM_STR);
     }
 
-    private function queryString(string $key): string
+    protected function queryString(string $key): string
     {
         $value = $_GET[$key] ?? '';
 

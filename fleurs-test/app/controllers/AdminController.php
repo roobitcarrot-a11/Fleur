@@ -5,16 +5,19 @@ declare(strict_types=1);
 final class AdminController extends BaseController
 {
     private const ORDER_PAGE_SIZE = 15;
-
-    private const STATUSES = [
-        'en attente' => 'En attente que le livreur reçoive la commande',
-        'en cours' => 'Le livreur est en route',
-        'livré' => 'Le livreur a reçu le paiement et livré au client',
-        'annulé' => 'Le client n’a pas pris la commande',
-    ];
-
-    private const COURIERS = ['Marouane', 'Tsiry', 'Rivelio'];
     private const PRODUCT_PAGE_SIZE = 12;
+
+    public function __construct(array $config, PDO $pdo)
+    {
+        parent::__construct($config, $pdo);
+        $this->userModel = new UserModel($pdo);
+        $this->productModel = new ProductModel($pdo);
+        $this->orderModel = new OrderModel($pdo, $config['paths']['orders'] ?? 'orders.json');
+    }
+
+    private UserModel $userModel;
+    private ProductModel $productModel;
+    private OrderModel $orderModel;
 
     public function dashboard(): void
     {
@@ -22,8 +25,8 @@ final class AdminController extends BaseController
             return;
         }
 
-        $allOrders = $this->loadOrders();
-        $statusCounts = array_fill_keys(array_keys(self::STATUSES), 0);
+        $allOrders = $this->orderModel->listAll('utilisateur', null, null);
+        $statusCounts = array_fill_keys(['en attente' => 'En attente que le livreur reçoive la commande', 'en cours' => 'Le livreur est en route', 'livré' => 'Le livreur a reçu le paiement et livré au client', 'annulé' => 'Le client n\u2019a pas pris la commande'], 0);
         $totalAmount = 0.0;
 
         foreach ($allOrders as $order) {
@@ -53,7 +56,7 @@ final class AdminController extends BaseController
             return;
         }
 
-        $allOrders = $this->loadOrders();
+        $allOrders = $this->orderModel->listAll('utilisateur', null, null);
         $selectedStatus = $this->queryString('statut');
         if ($selectedStatus !== '' && !array_key_exists($selectedStatus, self::STATUSES)) {
             $selectedStatus = '';
@@ -139,7 +142,7 @@ final class AdminController extends BaseController
             $parameters['description'] = '%' . $search . '%';
         }
         if ($type !== '') {
-            $conditions[] = '`type` = :type';
+            $conditions[] = '\`type\` = :type';
             $parameters['type'] = $type;
         }
         $where = implode(' AND ', $conditions);
@@ -150,7 +153,7 @@ final class AdminController extends BaseController
         $page = max(1, (int) ($this->queryString('page') ?: 1));
         $page = min($page, $totalPages);
         $productStatement = $this->pdo->prepare(
-            'SELECT id, nom, `type`, prix, promo, stock, image_path, description
+            'SELECT id, nom, \`type\`, prix, promo, stock, image_path, description
              FROM produits
              WHERE ' . $where . '
              ORDER BY ' . $sortColumns[$sort] . ' ' . strtoupper($direction) . ', id DESC
@@ -162,16 +165,20 @@ final class AdminController extends BaseController
         $productStatement->bindValue(':limit', self::PRODUCT_PAGE_SIZE, PDO::PARAM_INT);
         $productStatement->bindValue(':offset', ($page - 1) * self::PRODUCT_PAGE_SIZE, PDO::PARAM_INT);
         $productStatement->execute();
-        $products = $productStatement->fetchAll();
-        foreach ($products as &$product) {
-            $product['id'] = (int) $product['id'];
-            $product['prix'] = (float) $product['prix'];
-            $product['promo'] = (int) $product['promo'];
-            $product['stock'] = (int) $product['stock'];
-            $product['prix_final'] = round($product['prix'] * (1 - $product['promo'] / 100), 2);
-            $product['image_path'] = $this->productImagePath($product['image_path']);
+        $products = [];
+        foreach ($productStatement->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $products[] = [
+                'id' => (int) $row['id'],
+                'nom' => (string) $row['nom'],
+                'type' => (string) $row['type'],
+                'prix' => (float) $row['prix'],
+                'promo' => (int) $row['promo'],
+                'stock' => (int) $row['stock'],
+                'prix_final' => round((float) $row['prix'] * (1 - (int) $row['promo'] / 100), 2),
+                'image_path' => $this->productImagePath($row['image_path']),
+                'description' => $row['description'] === null ? '' : (string) $row['description'],
+            ];
         }
-        unset($product);
 
         $this->renderPage('admin_produits', 'Produits et promotions', [
             'produits' => $products,
@@ -180,7 +187,7 @@ final class AdminController extends BaseController
             'sort' => $sort,
             'direction' => $direction,
             'page' => $page,
-            'totalPages' => $totalPages,
+            'totalPages' => $totalProducts,
             'totalProducts' => $totalProducts,
             'oldInput' => $this->consumeOldInput(),
         ]);
@@ -192,7 +199,7 @@ final class AdminController extends BaseController
             return;
         }
 
-        $order = $this->findOrder($id);
+        $order = $this->orderModel->findByReference($id);
         if ($order === null) {
             Flight::response()->status(404);
         }
@@ -211,17 +218,11 @@ final class AdminController extends BaseController
             return;
         }
 
-        $clients = $this->pdo->query(
-            'SELECT u.id, u.nom, u.email
-             FROM utilisateurs AS u
-             INNER JOIN clients AS c ON c.utilisateur_id = u.id
-             WHERE u.`role` = \'client\'
-             ORDER BY u.nom, u.id'
-        )->fetchAll();
+        $clients = $this->userModel->getClients('client');
 
         $this->renderPage('admin_commande_form', 'Saisir une commande', [
             'clients' => $clients,
-            'produits' => $this->loadProducts(),
+            'produits' => $this->productModel->loadActive(),
             'canManageClients' => in_array(
                 $_SESSION['client']['role'] ?? '',
                 ['gestionnaire', 'admin'],
@@ -270,29 +271,24 @@ final class AdminController extends BaseController
             return;
         }
 
-        $clientStatement = $this->pdo->prepare(
-            'SELECT u.id, u.nom, u.email, u.adresse_livraison
-             FROM utilisateurs AS u
-             INNER JOIN clients AS c ON c.utilisateur_id = u.id
-             WHERE u.id = :id AND u.`role` = \'client\'
-             LIMIT 1'
-        );
-        $clientStatement->execute(['id' => $clientId]);
-        $customer = $clientStatement->fetch();
-
-        $productStatement = $this->pdo->prepare(
-            'SELECT id, nom, prix, promo, stock
-             FROM produits
-             WHERE id = :id AND actif = 1
-             LIMIT 1'
-        );
-        $productStatement->execute(['id' => $productId]);
-        $product = $productStatement->fetch();
-
-        if ($customer === false || $product === false) {
+        // Verify client exists and is a client
+        $customer = $this->userModel->findById($clientId);
+        if ($customer === false || ($customer['role'] ?? '') !== 'client' || $customer['client_id'] === null) {
             $this->finishAction(
                 'error',
-                'Le client ou le produit sélectionné n’est plus disponible.',
+                'Le client ou le produit sélectionné n\u2019est plus disponible.',
+                '/admin/commandes/nouveau',
+                $oldInput
+            );
+            return;
+        }
+
+        // Verify product exists and has enough stock
+        $product = $this->productModel->findById($productId);
+        if ($product === null) {
+            $this->finishAction(
+                'error',
+                'Le client ou le produit sélectionné n\u2019est plus disponible.',
                 '/admin/commandes/nouveau',
                 $oldInput
             );
@@ -308,38 +304,42 @@ final class AdminController extends BaseController
             return;
         }
 
+        // Subtract stock
+        $this->productModel->update(
+            $productId,
+            $product['nom'],
+            $product['type'],
+            $product['prix'],
+            $product['promo'],
+            (int) $product['stock'] - $quantity,
+            $product['image_path'],
+            $product['description']
+        );
+
         $unitPrice = round(
             (float) $product['prix'] * (1 - (int) $product['promo'] / 100),
             2
         );
         $subtotal = round($unitPrice * $quantity, 2);
-        $order = [
-            'id' => 'CMD-' . strtoupper(bin2hex(random_bytes(5))),
-            'client_id' => (int) $customer['id'],
-            'client_nom' => (string) $customer['nom'],
-            'client_email' => (string) $customer['email'],
-            'adresse_livraison' => (string) $customer['adresse_livraison'],
-            'articles' => [[
-                'produit_id' => (int) $product['id'],
-                'nom' => (string) $product['nom'],
-                'quantite' => $quantity,
-                'prix_unitaire' => $unitPrice,
-                'sous_total' => $subtotal,
-            ]],
-            'total' => $subtotal,
-            'mode_paiement' => $paymentMethod,
-            'reference_paiement' => $paymentMethod === 'mobile_money' && $paymentReference !== ''
-                ? $paymentReference
-                : null,
-            'statut' => 'en attente',
-            'livreur' => null,
-            'created_at' => date(DATE_ATOM),
-        ];
-        JsonStore::appendRecord($this->config['paths']['orders'], $order);
+        $reference = $this->orderModel->create(
+            (int) $customer['id'],
+            $paymentMethod,
+            $paymentReference === '' ? null : $paymentReference,
+            [
+                [
+                    'produit_id' => (int) $product['id'],
+                    'nom' => (string) $product['nom'],
+                    'quantite' => $quantity,
+                    'prix_unitaire' => $unitPrice,
+                    'sous_total' => $subtotal,
+                ]
+            ],
+            $subtotal
+        );
 
         $this->finishAction(
             'success',
-            'La commande ' . $order['id'] . ' a été saisie.',
+            'La commande ' . $reference . ' a été saisie.',
             '/admin/commandes',
             [],
             true
@@ -361,12 +361,12 @@ final class AdminController extends BaseController
         }
 
         $statement = $this->pdo->prepare(
-            'INSERT INTO produits (nom, `type`, prix, promo, stock, image_path, description)
+            'INSERT INTO produits (nom, \`type\`, prix, promo, stock, image_path, description)
              VALUES (:nom, :type, :prix, :promo, :stock, :image_path, :description)'
         );
         try {
             $imagePath = $this->storeProductImage();
-        } catch (InvalidArgumentException $exception) {
+        } catch (\InvalidArgumentException $exception) {
             $this->finishAction('error', $exception->getMessage(), '/admin/produits', $this->productOldInput('add'));
             return;
         }
@@ -381,14 +381,14 @@ final class AdminController extends BaseController
                 'image_path' => $imagePath,
                 'description' => $values['description'] === '' ? null : $values['description'],
             ]);
-        } catch (PDOException $exception) {
+        } catch (\PDOException $exception) {
             if ($imagePath !== null) {
                 $this->deleteProductImage($imagePath);
             }
             throw $exception;
         }
 
-        $this->finishAction('success', 'Le produit « ' . $values['nom'] . ' » a été ajouté au catalogue.', '/admin/produits');
+        $this->finishAction('success', 'Le produit \u00ab ' . $values['nom'] . ' \u00bb a été ajouté au catalogue.', '/admin/produits');
     }
 
     public function updateProduct(): void
@@ -417,20 +417,20 @@ final class AdminController extends BaseController
         $existingStatement->execute(['id' => $productId]);
         $existingProduct = $existingStatement->fetch();
         if ($existingProduct === false) {
-            $this->finishAction('error', 'Ce produit n’existe plus dans le catalogue.', '/admin/produits');
+            $this->finishAction('error', 'Ce produit n\u2019existe plus dans le catalogue.', '/admin/produits');
             return;
         }
 
         $updateStatement = $this->pdo->prepare(
             'UPDATE produits
-             SET nom = :nom, `type` = :type, prix = :prix, promo = :promo,
+             SET nom = :nom, \`type\` = :type, prix = :prix, promo = :promo,
                  stock = :stock, description = :description,
                  image_path = COALESCE(:image_path, image_path)
              WHERE id = :id AND actif = 1'
         );
         try {
             $newImagePath = $this->storeProductImage();
-        } catch (InvalidArgumentException $exception) {
+        } catch (\InvalidArgumentException $exception) {
             $this->finishAction('error', $exception->getMessage(), '/admin/produits', $this->productOldInput('edit'));
             return;
         }
@@ -446,7 +446,7 @@ final class AdminController extends BaseController
                 'image_path' => $newImagePath,
                 'id' => $productId,
             ]);
-        } catch (PDOException $exception) {
+        } catch (\PDOException $exception) {
             if ($newImagePath !== null) {
                 $this->deleteProductImage($newImagePath);
             }
@@ -482,7 +482,7 @@ final class AdminController extends BaseController
         $product = $imageStatement->fetch();
 
         if ($product === false) {
-            $this->finishAction('error', 'Ce produit n’existe plus dans le catalogue.', '/admin/produits');
+            $this->finishAction('error', 'Ce produit n\u2019existe plus dans le catalogue.', '/admin/produits');
             return;
         }
 
@@ -528,64 +528,9 @@ final class AdminController extends BaseController
             return;
         }
 
-        $databaseOrder = $this->pdo->prepare(
-            'SELECT id FROM commandes WHERE `reference` = :reference LIMIT 1'
-        );
-        $databaseOrder->execute(['reference' => $orderId]);
-        $databaseOrderId = $databaseOrder->fetchColumn();
-        $found = false;
-
-        if ($databaseOrderId !== false) {
-            $courierId = null;
-            if ($courier !== '') {
-                $courierStatement = $this->pdo->prepare(
-                    'SELECT id FROM livreurs WHERE nom = :nom AND actif = 1 LIMIT 1'
-                );
-                $courierStatement->execute(['nom' => $courier]);
-                $courierId = $courierStatement->fetchColumn();
-                if ($courierId === false) {
-                    $this->finishAction(
-                        'error',
-                        'Le livreur choisi n’est pas disponible.',
-                        '/admin/commandes/' . rawurlencode($orderId),
-                        $oldInput
-                    );
-                    return;
-                }
-            }
-
-            $update = $this->pdo->prepare(
-                'UPDATE commandes
-                 SET statut = :statut, livreur_id = :livreur_id
-                 WHERE id = :id'
-            );
-            $update->execute([
-                'statut' => $status,
-                'livreur_id' => $courierId,
-                'id' => (int) $databaseOrderId,
-            ]);
-            $found = true;
-        } else {
-            JsonStore::updateList(
-                $this->config['paths']['orders'],
-                static function (array $orders) use ($orderId, $status, $courier, &$found): array {
-                    foreach ($orders as &$order) {
-                        if (($order['id'] ?? null) === $orderId) {
-                            $order['statut'] = $status;
-                            $order['livreur'] = $courier === '' ? null : $courier;
-                            $found = true;
-                            break;
-                        }
-                    }
-                    unset($order);
-
-                    return $orders;
-                }
-            );
-        }
-
-        if (!$found) {
-            $this->finishAction('error', 'Cette commande est introuvable.', '/admin/commandes');
+        $update = $this->orderModel->updateStatus($orderId, $status, $courier === '' ? null : $courier);
+        if (!$update) {
+            $this->finishAction('error', 'Statut invalide.', '/admin/commandes');
             return;
         }
 
@@ -601,13 +546,7 @@ final class AdminController extends BaseController
      */
     private function findOrder(string $id): ?array
     {
-        foreach ($this->loadOrders() as $order) {
-            if (($order['id'] ?? null) === $id) {
-                return $order;
-            }
-        }
-
-        return null;
+        return $this->orderModel->findByReference($id);
     }
 
     /**
@@ -615,60 +554,11 @@ final class AdminController extends BaseController
      */
     private function loadOrders(): array
     {
-        $rows = $this->pdo->query(
-            'SELECT co.id AS database_id, co.`reference` AS id, co.utilisateur_id AS client_id,
-                    u.nom AS client_nom, u.email AS client_email, co.adresse_livraison,
-                    co.paiement_mode AS mode_paiement,
-                    co.paiement_reference AS reference_paiement,
-                    co.montant_total AS total, co.statut, l.nom AS livreur,
-                    co.date_creation AS created_at
-             FROM commandes AS co
-             INNER JOIN utilisateurs AS u ON u.id = co.utilisateur_id
-             LEFT JOIN livreurs AS l ON l.id = co.livreur_id
-             ORDER BY co.date_creation DESC, co.id DESC'
-        )->fetchAll();
-        $lines = $this->pdo->query(
-            'SELECT co.`reference` AS reference, ca.produit_id, ca.nom_produit,
-                    ca.prix_unitaire, ca.quantite
-             FROM commande_articles AS ca
-             INNER JOIN commandes AS co ON co.id = ca.commande_id
-             ORDER BY ca.id'
-        )->fetchAll();
-        $linesByOrder = [];
-        foreach ($lines as $line) {
-            $unitPrice = (float) $line['prix_unitaire'];
-            $quantity = (int) $line['quantite'];
-            $linesByOrder[(string) $line['reference']][] = [
-                'produit_id' => $line['produit_id'] === null ? null : (int) $line['produit_id'],
-                'nom' => (string) $line['nom_produit'],
-                'quantite' => $quantity,
-                'prix_unitaire' => $unitPrice,
-                'sous_total' => round($unitPrice * $quantity, 2),
-            ];
-        }
-
-        $ordersByReference = [];
-        foreach ($rows as $order) {
-            $reference = (string) $order['id'];
-            $order['database_id'] = (int) $order['database_id'];
-            $order['client_id'] = (int) $order['client_id'];
-            $order['total'] = (float) $order['total'];
-            $order['articles'] = $linesByOrder[$reference] ?? [];
-            $ordersByReference[$reference] = $order;
-        }
-        foreach (JsonStore::readList($this->config['paths']['orders']) as $order) {
-            $reference = (string) ($order['id'] ?? '');
-            if ($reference !== '' && !isset($ordersByReference[$reference])) {
-                $ordersByReference[$reference] = $order;
-            }
-        }
-
-        return array_values($ordersByReference);
+        // This is now handled by OrderModel::listAll
+        // Kept for backward compatibility but delegates to model
+        return $this->orderModel->listAll('utilisateur', null, null);
     }
 
-    /**
-     * @param array<string, mixed> $order
-     */
     private function matchesOrderFilters(array $order, string $status, string $search): bool
     {
         if ($status !== '' && ($order['statut'] ?? '') !== $status) {
@@ -697,13 +587,15 @@ final class AdminController extends BaseController
      */
     private function loadProducts(): array
     {
+        // Delegated to ProductModel in the products() method
+        // This method is kept for any remaining direct usage
         $statement = $this->pdo->query(
-            'SELECT id, nom, `type`, prix, promo, stock, image_path, description
+            'SELECT id, nom, \`type\`, prix, promo, stock, image_path, description
              FROM produits
              WHERE actif = 1
              ORDER BY id'
         );
-        $products = $statement->fetchAll();
+        $products = $statement->fetchAll(\PDO::FETCH_ASSOC);
         foreach ($products as &$product) {
             $product['id'] = (int) $product['id'];
             $product['prix'] = (float) $product['prix'];
@@ -717,9 +609,6 @@ final class AdminController extends BaseController
         return $products;
     }
 
-    /**
-     * @return array{nom: string, type: string, prix: float, promo: int, stock: int, description: string}|null
-     */
     private function validateProductInput(string $form, ?int $productId = null): ?array
     {
         $name = $this->postString('nom');
@@ -811,21 +700,21 @@ final class AdminController extends BaseController
             || !is_string($file['tmp_name'])
             || !is_int($file['size'])
         ) {
-            throw new InvalidArgumentException('Le téléversement de l’image a échoué. Réessayez avec un fichier valide.');
+            throw new \InvalidArgumentException('Le téléversement de l\u2019image a échoué. Réessayez avec un fichier valide.');
         }
 
-        if ($file['size'] < 1 || $file['size'] > 2 * 1024 * 1024 || !is_uploaded_file($file['tmp_name'])) {
-            throw new InvalidArgumentException('L’image doit être un fichier valide de 2 Mo maximum.');
+        if ($file['size'] < 1 || $file['size'] > 2 * 1024 * 1204 || !is_uploaded_file($file['tmp_name'])) {
+            throw new \InvalidArgumentException('L\u2019image doit être un fichier valide de 2 Mo maximum.');
         }
 
         set_error_handler(
             static function (int $severity, string $message, string $fileName, int $line): never {
-                throw new ErrorException($message, 0, $severity, $fileName, $line);
+                throw new \ErrorException($message, 0, $severity, $fileName, $line);
             }
         );
         try {
             $imageInfo = getimagesize($file['tmp_name']);
-        } catch (ErrorException) {
+        } catch (\ErrorException) {
             $imageInfo = false;
         } finally {
             restore_error_handler();
@@ -838,17 +727,17 @@ final class AdminController extends BaseController
         ];
         $mimeType = is_array($imageInfo) ? ($imageInfo['mime'] ?? null) : null;
         if (!is_string($mimeType) || !isset($extensions[$mimeType])) {
-            throw new InvalidArgumentException('Formats acceptés pour les images : JPEG, PNG ou WebP.');
+            throw new \InvalidArgumentException('Formats acceptés pour les images : JPEG, PNG ou WebP.');
         }
 
         $directory = $this->config['paths']['product_uploads'];
         if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
-            throw new RuntimeException('Le dossier des images produits ne peut pas être créé.');
+            throw new \RuntimeException('Le dossier des images produits ne peut pas être créé.');
         }
 
         $fileName = bin2hex(random_bytes(16)) . '.' . $extensions[$mimeType];
         if (!move_uploaded_file($file['tmp_name'], $directory . DIRECTORY_SEPARATOR . $fileName)) {
-            throw new RuntimeException('L’image du produit n’a pas pu être enregistrée.');
+            throw new \RuntimeException('L\u2019image du produit n\u2019a pas pu être enregistrée.');
         }
 
         return 'uploads/produits/' . $fileName;
@@ -863,7 +752,7 @@ final class AdminController extends BaseController
 
         $fullPath = $this->config['paths']['product_uploads'] . DIRECTORY_SEPARATOR . $fileName;
         if (is_file($fullPath) && !unlink($fullPath)) {
-            throw new RuntimeException('L’image obsolète du produit n’a pas pu être supprimée.');
+            throw new \RuntimeException('L\u2019image obsolète du produit n\u2019a pas pu être supprimée.');
         }
     }
 
@@ -886,7 +775,7 @@ final class AdminController extends BaseController
         Flight::redirect($redirect, 303);
     }
 
-    private function queryString(string $key): string
+    protected function queryString(string $key): string
     {
         $value = $_GET[$key] ?? '';
 

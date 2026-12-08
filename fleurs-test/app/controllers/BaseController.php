@@ -320,6 +320,13 @@ abstract class BaseController
             || ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'XMLHttpRequest';
     }
 
+    protected function queryString(string $key): string
+    {
+        $value = $_GET[$key] ?? '';
+
+        return is_string($value) ? trim($value) : '';
+    }
+
     /**
      * @param array{ok: bool, type: string, message: string, refresh?: bool, refreshUrl?: string|null} $payload
      */

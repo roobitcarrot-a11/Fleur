@@ -6,20 +6,23 @@ final class AdminAccessController extends BaseController
 {
     private const STAFF_ROLES = ['utilisateur', 'gestionnaire', 'admin'];
 
+    public function __construct(array $config, PDO $pdo)
+    {
+        parent::__construct($config, $pdo);
+        $this->userModel = new UserModel($pdo);
+    }
+
+    private UserModel $userModel;
+
     public function index(): void
     {
         if (!$this->requireAdmin('/admin/acces')) {
             return;
         }
 
-        $statement = $this->pdo->query(
-            'SELECT id, nom, email, `role`, date_creation
-             FROM utilisateurs
-             WHERE `role` IN (\'utilisateur\', \'gestionnaire\', \'admin\')
-             ORDER BY CASE `role` WHEN \'admin\' THEN 1 WHEN \'gestionnaire\' THEN 2 ELSE 3 END, nom, id'
-        );
+        $comptes = $this->userModel->getClients(null);
         $this->renderPage('admin_access', 'Comptes et rôles', [
-            'comptes' => $statement->fetchAll(),
+            'comptes' => $comptes,
             'oldInput' => $this->consumeOldInput(),
         ]);
     }
@@ -46,7 +49,7 @@ final class AdminAccessController extends BaseController
         ) {
             $this->finishAction(
                 'error',
-                'Vérifiez le nom, l’adresse e-mail, le rôle et le mot de passe (8 à 72 octets).',
+                'Vérifiez le nom, l\u2019adresse e-mail, le rôle et le mot de passe (8 à 72 octets).',
                 '/admin/acces',
                 ['nom' => $name, 'email' => $email, 'role' => $role]
             );
@@ -64,7 +67,7 @@ final class AdminAccessController extends BaseController
                 'mot_de_passe' => password_hash($password, PASSWORD_DEFAULT),
                 'role' => $role,
             ]);
-        } catch (PDOException $exception) {
+        } catch (\PDOException $exception) {
             if ($this->isDuplicateEmail($exception)) {
                 $this->finishAction(
                     'error',
@@ -157,5 +160,12 @@ final class AdminAccessController extends BaseController
 
         $this->setFlash($type, $message, $oldInput);
         Flight::redirect($redirect, 303);
+    }
+
+    protected function queryString(string $key): string
+    {
+        $value = $_GET[$key] ?? '';
+
+        return is_string($value) ? trim($value) : '';
     }
 }

@@ -19,13 +19,17 @@ ini_set('session.use_strict_mode', '1');
 session_set_cookie_params($cookieOptions);
 session_start();
 
-require_once $config['paths']['controllers'] . $separator . 'BaseController.php';
-require_once $config['paths']['services'] . $separator . 'JsonStore.php';
-require_once $config['paths']['controllers'] . $separator . 'CatalogueController.php';
-require_once $config['paths']['controllers'] . $separator . 'ClientController.php';
-require_once $config['paths']['controllers'] . $separator . 'AdminController.php';
-require_once $config['paths']['controllers'] . $separator . 'ClientManagementController.php';
-require_once $config['paths']['controllers'] . $separator . 'AdminAccessController.php';
+require_once $root . $separator . 'app' . $separator . 'controllers' . $separator . 'BaseController.php';
+require_once $root . $separator . 'app' . $separator . 'services' . $separator . 'JsonStore.php';
+require_once $root . $separator . 'app' . $separator . 'models' . $separator . 'UserModel.php';
+require_once $root . $separator . 'app' . $separator . 'models' . $separator . 'ProductModel.php';
+require_once $root . $separator . 'app' . $separator . 'models' . $separator . 'OrderModel.php';
+require_once $root . $separator . 'app' . $separator . 'models' . $separator . 'CartModel.php';
+require_once $root . $separator . 'app' . $separator . 'controllers' . $separator . 'CatalogueController.php';
+require_once $root . $separator . 'app' . $separator . 'controllers' . $separator . 'ClientController.php';
+require_once $root . $separator . 'app' . $separator . 'controllers' . $separator . 'AdminController.php';
+require_once $root . $separator . 'app' . $separator . 'controllers' . $separator . 'ClientManagementController.php';
+require_once $root . $separator . 'app' . $separator . 'controllers' . $separator . 'AdminAccessController.php';
 
 Flight::view()->path = $config['paths']['views'];
 Flight::view()->restrictToPath = true;
