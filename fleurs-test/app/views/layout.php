@@ -44,7 +44,7 @@ $currentPath = is_string($currentPath) ? $currentPath : '/';
             <?php endif; ?>
             <?php if ($isClient || !is_array($client)): ?>
                 <a class="nav-link<?= str_starts_with($currentPath, '/panier') ? ' is-active' : '' ?>" href="/panier">
-                    Panier <span class="nav-count"><?= (int) $cartCount ?></span>
+                    Panier <span class="nav-count" data-cart-count><?= (int) $cartCount ?></span>
                 </a>
             <?php endif; ?>
             <?php if ($isClient): ?>

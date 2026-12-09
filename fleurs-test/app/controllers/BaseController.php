@@ -127,6 +127,11 @@ abstract class BaseController
         return $this->requireRoles(['utilisateur', 'gestionnaire', 'admin'], $returnTo);
     }
 
+    protected function requireOrderManager(string $returnTo): bool
+    {
+        return $this->requireRoles(['gestionnaire'], $returnTo);
+    }
+
     /**
      * @param list<string> $roles
      */

@@ -189,6 +189,10 @@ final class ClientController extends BaseController
 
     public function cart(): void
     {
+        // Visiting the cart means checkout must use its contents, not a stale
+        // "buy now" item left in the session from an earlier product page.
+        unset($_SESSION['achat_direct']);
+
         $items = $this->cartModel->getItems();
         $formattedItems = [];
 
@@ -243,6 +247,9 @@ final class ClientController extends BaseController
             return;
         }
 
+        // An explicit cart edit switches the checkout source back to the cart.
+        unset($_SESSION['achat_direct']);
+
         $productId = $this->postPositiveInteger('produit_id');
         $quantity = $this->postPositiveInteger('quantite');
 
@@ -251,8 +258,14 @@ final class ClientController extends BaseController
             || $quantity === null
             || $quantity > 99
             || !isset($_SESSION['panier'][$productId])
-            || $this->productModel->findById((int) $productId) === null
         ) {
+            if ($this->wantsJsonResponse()) {
+                $this->sendJsonResponse(422, [
+                    'ok' => false,
+                    'type' => 'error',
+                    'message' => 'Vérifiez le produit et indiquez une quantité comprise entre 1 et 99.',
+                ]);
+            }
             $this->setFlash('error', 'Vérifiez le produit et indiquez une quantité comprise entre 1 et 99.', [
                 'produit_id' => (string) ($productId ?? ''),
                 'quantite' => $this->postString('quantite'),
@@ -261,7 +274,50 @@ final class ClientController extends BaseController
             return;
         }
 
+        $product = $this->productModel->findById((int) $productId);
+        if ($product === null) {
+            if ($this->wantsJsonResponse()) {
+                $this->sendJsonResponse(422, [
+                    'ok' => false,
+                    'type' => 'error',
+                    'message' => 'Ce produit est indisponible.',
+                ]);
+            }
+            $this->setFlash('error', 'Vérifiez le produit et indiquez une quantité comprise entre 1 et 99.', [
+                'produit_id' => (string) $productId,
+                'quantite' => $this->postString('quantite'),
+            ]);
+            Flight::redirect('/panier', 303);
+            return;
+        }
+
         $this->cartModel->update($productId, $quantity);
+        if ($this->wantsJsonResponse()) {
+            $items = [];
+            foreach ($this->cartModel->getItems() as $itemProductId => $itemQuantity) {
+                $itemProduct = $this->productModel->findById((int) $itemProductId);
+                if ($itemProduct !== null) {
+                    $items[] = [
+                        'produit_id' => (int) $itemProductId,
+                        'quantite' => $itemQuantity,
+                        'prix_unitaire' => (float) $itemProduct['prix_final'],
+                        'sous_total' => round((float) $itemProduct['prix_final'] * $itemQuantity, 2),
+                    ];
+                }
+            }
+
+            $this->sendJsonResponse(200, [
+                'ok' => true,
+                'type' => 'success',
+                'message' => 'Quantité mise à jour.',
+                'produit_id' => (int) $productId,
+                'quantite' => $quantity,
+                'sous_total' => round((float) $product['prix_final'] * $quantity, 2),
+                'total' => $this->itemsTotal($items),
+                'cart_count' => array_sum($this->cartModel->getItems()),
+            ]);
+        }
+
         $this->setFlash('success', 'La quantité du panier a été mise à jour.');
         Flight::redirect('/panier', 303);
     }
@@ -271,6 +327,8 @@ final class ClientController extends BaseController
         if (!$this->requireCsrf('/panier')) {
             return;
         }
+
+        unset($_SESSION['achat_direct']);
 
         $productId = $this->postPositiveInteger('produit_id');
 

@@ -77,7 +77,7 @@
                         <td><?= number_format((float) ($order['total'] ?? 0), 2, ',', ' ') ?> €</td>
                         <td><span class="status-label">État : <?= htmlspecialchars($order['statut'] ?? 'inconnu', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span></td>
                         <td><?= htmlspecialchars($order['livreur'] ?? 'Non assigné', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
-                        <td><a class="table-link" href="/admin/commandes/<?= rawurlencode((string) $order['id']) ?>">Détails et gestion</a></td>
+                        <td><a class="table-link" href="/admin/commandes/<?= rawurlencode((string) $order['id']) ?>"><?= ($_SESSION['client']['role'] ?? '') === 'gestionnaire' ? 'Mettre à jour statut' : 'Consulter' ?></a></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>

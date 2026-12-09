@@ -32,6 +32,7 @@
             </dl>
         </section>
 
+        <?php if ($canUpdateOrder): ?>
         <aside class="form-panel">
             <h2>Mettre à jour le suivi</h2>
             <p>Livreur actuel : <strong><?= htmlspecialchars($commande['livreur'] ?? 'Non assigné', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></strong></p>
@@ -64,7 +65,36 @@
                 <button type="submit" class="button-link">Enregistrer le suivi</button>
             </form>
         </aside>
+        <?php else: ?>
+        <aside class="form-panel">
+            <h2>Suivi de la commande</h2>
+            <p>Seul un compte gestionnaire peut modifier le statut ou le livreur.</p>
+            <p>Livreur actuel : <strong><?= htmlspecialchars($commande['livreur'] ?? 'Non assigné', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></strong></p>
+        </aside>
+        <?php endif; ?>
     </div>
+
+    <section class="admin-section">
+        <h2>Historique des statuts</h2>
+        <?php if ($historiqueStatuts === []): ?>
+            <p>Aucun changement de statut enregistré.</p>
+        <?php else: ?>
+            <div class="admin-table-wrap">
+                <table class="admin-table">
+                    <thead><tr><th>Date</th><th>Statut</th><th>Modifié par</th></tr></thead>
+                    <tbody>
+                        <?php foreach ($historiqueStatuts as $transition): ?>
+                            <tr>
+                                <td><?= htmlspecialchars(date('d/m/Y à H:i', strtotime($transition['date_changement'])), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
+                                <td><?= htmlspecialchars($transition['statut'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
+                                <td><?= htmlspecialchars($transition['utilisateur'] ?? 'Système', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </section>
 
     <section class="admin-section">
         <h2>Articles commandés</h2>

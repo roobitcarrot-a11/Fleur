@@ -121,6 +121,29 @@ CREATE INDEX IF NOT EXISTS idx_commande_livreur ON commande (id_livreur);
 CREATE INDEX IF NOT EXISTS idx_commande_statut ON commande (id_statut);
 CREATE INDEX IF NOT EXISTS idx_commande_date_creation ON commande (date_creation);
 
+-- ---------- HISTORIQUE DES STATUTS DE COMMANDE ----------
+CREATE TABLE IF NOT EXISTS historique_statut_commande (
+    id_historique    INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_commande      INTEGER NOT NULL
+        REFERENCES commande (id_commande) ON DELETE CASCADE ON UPDATE CASCADE,
+    id_statut        INTEGER NOT NULL
+        REFERENCES statut_commande (id_statut),
+    id_utilisateur   INTEGER
+        REFERENCES utilisateur (id_utilisateur) ON DELETE SET NULL ON UPDATE CASCADE,
+    date_changement  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_historique_commande ON historique_statut_commande (id_commande);
+CREATE INDEX IF NOT EXISTS idx_historique_statut ON historique_statut_commande (id_statut);
+CREATE INDEX IF NOT EXISTS idx_historique_utilisateur ON historique_statut_commande (id_utilisateur);
+
+INSERT INTO historique_statut_commande (id_commande, id_statut, date_changement)
+SELECT c.id_commande, c.id_statut, c.date_creation
+FROM commande AS c
+WHERE NOT EXISTS (
+    SELECT 1 FROM historique_statut_commande AS h WHERE h.id_commande = c.id_commande
+);
+
 -- ---------- ARTICLE DE COMMANDE ----------
 -- nom_produit et prix_unitaire sont copiés au moment de la commande (historique)
 CREATE TABLE IF NOT EXISTS commande_article (

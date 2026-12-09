@@ -56,6 +56,12 @@ class OrderModel
                     'quantite' => $article['quantite'],
                 ]);
             }
+
+            $historyInsert = $this->pdo->prepare(
+                'INSERT INTO historique_statut_commande (id_commande, id_statut)
+                 VALUES (:commande, (SELECT id_statut FROM statut_commande WHERE code = \'EN_ATTENTE\'))'
+            );
+            $historyInsert->execute(['commande' => $orderId]);
             $this->pdo->commit();
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
@@ -141,7 +147,24 @@ class OrderModel
         return $this->loadOrders();
     }
 
-    public function updateStatus(string $orderId, string $status, ?string $courier): bool
+    /** @return list<array{statut: string, date_changement: string, utilisateur: ?string}> */
+    public function loadStatusHistory(string $reference): array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT sc.libelle AS statut, h.date_changement, u.nom AS utilisateur
+             FROM historique_statut_commande AS h
+             INNER JOIN commande AS c ON c.id_commande = h.id_commande
+             INNER JOIN statut_commande AS sc ON sc.id_statut = h.id_statut
+             LEFT JOIN utilisateur AS u ON u.id_utilisateur = h.id_utilisateur
+             WHERE c.reference = :reference
+             ORDER BY h.id_historique'
+        );
+        $statement->execute(['reference' => $reference]);
+
+        return $statement->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function updateStatus(string $orderId, string $status, ?string $courier, ?int $actorUserId = null): bool
     {
         $statusCode = match ($status) {
             'en attente' => 'EN_ATTENTE', 'en cours' => 'EN_COURS',
@@ -152,11 +175,14 @@ class OrderModel
         }
 
         $orderStatement = $this->pdo->prepare(
-            'SELECT id_commande FROM commande WHERE reference = :reference LIMIT 1'
+            'SELECT c.id_commande, sc.code AS status_code
+             FROM commande AS c
+             INNER JOIN statut_commande AS sc ON sc.id_statut = c.id_statut
+             WHERE c.reference = :reference LIMIT 1'
         );
         $orderStatement->execute(['reference' => $orderId]);
-        $databaseOrderId = $orderStatement->fetchColumn();
-        if ($databaseOrderId === false) {
+        $currentOrder = $orderStatement->fetch(PDO::FETCH_ASSOC);
+        if ($currentOrder === false) {
             $found = false;
             JsonStore::updateList(
                 $this->jsonOrdersPath,
@@ -188,15 +214,42 @@ class OrderModel
             }
         }
 
-        $update = $this->pdo->prepare(
-            'UPDATE commande SET id_statut = (SELECT id_statut FROM statut_commande WHERE code = :status),
-                                 id_livreur = :livreur WHERE id_commande = :id'
-        );
-        $update->execute([
-            'status' => $statusCode, 'livreur' => $courierId,
-            'id' => (int) $databaseOrderId,
-        ]);
+        $this->pdo->beginTransaction();
+        try {
+            $update = $this->pdo->prepare(
+                'UPDATE commande SET id_statut = (SELECT id_statut FROM statut_commande WHERE code = :status),
+                                     id_livreur = :livreur WHERE id_commande = :id'
+            );
+            $update->execute([
+                'status' => $statusCode, 'livreur' => $courierId,
+                'id' => (int) $currentOrder['id_commande'],
+            ]);
 
-        return $update->rowCount() > 0;
+            if ($currentOrder['status_code'] !== $statusCode) {
+                $historyInsert = $this->pdo->prepare(
+                    'INSERT INTO historique_statut_commande
+                        (id_commande, id_statut, id_utilisateur)
+                     VALUES (
+                        :commande,
+                        (SELECT id_statut FROM statut_commande WHERE code = :status),
+                        :utilisateur
+                     )'
+                );
+                $historyInsert->execute([
+                    'commande' => (int) $currentOrder['id_commande'],
+                    'status' => $statusCode,
+                    'utilisateur' => $actorUserId,
+                ]);
+            }
+
+            $updated = $update->rowCount() > 0;
+            $this->pdo->commit();
+            return $updated;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
     }
 }

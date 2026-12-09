@@ -170,6 +170,7 @@ final class AdminController extends BaseController
             'page' => $page,
             'totalPages' => $totalPages,
             'totalProducts' => $totalProducts,
+            'canCreateProduct' => ($_SESSION['client']['role'] ?? '') === 'admin',
             'oldInput' => $this->consumeOldInput(),
         ]);
     }
@@ -187,8 +188,10 @@ final class AdminController extends BaseController
 
         $this->renderPage('admin_commande', $order === null ? 'Commande introuvable' : 'Commande ' . $id, [
             'commande' => $order,
+            'historiqueStatuts' => $order === null ? [] : $this->orderModel->loadStatusHistory($id),
             'statuts' => self::STATUSES,
             'livreurs' => self::COURIERS,
+            'canUpdateOrder' => ($_SESSION['client']['role'] ?? '') === 'gestionnaire',
             'oldInput' => $this->consumeOldInput(),
         ]);
     }
@@ -329,7 +332,7 @@ final class AdminController extends BaseController
 
     public function addProduct(): void
     {
-        if (!$this->requireManager('/admin/produits')) {
+        if (!$this->requireAdmin('/admin/produits')) {
             return;
         }
         if (!$this->requireCsrf('/admin')) {
@@ -447,7 +450,7 @@ final class AdminController extends BaseController
 
     public function updateOrder(): void
     {
-        if (!$this->requireOrderStaff('/admin/commandes')) {
+        if (!$this->requireOrderManager('/admin/commandes')) {
             return;
         }
         if (!$this->requireCsrf('/admin')) {
@@ -478,7 +481,13 @@ final class AdminController extends BaseController
             return;
         }
 
-        $update = $this->orderModel->updateStatus($orderId, $status, $courier === '' ? null : $courier);
+        $actorUserId = filter_var($_SESSION['client']['id'] ?? null, FILTER_VALIDATE_INT);
+        $update = $this->orderModel->updateStatus(
+            $orderId,
+            $status,
+            $courier === '' ? null : $courier,
+            $actorUserId === false ? null : $actorUserId
+        );
         if (!$update) {
             $this->finishAction('error', 'Statut invalide.', '/admin/commandes');
             return;

@@ -21,7 +21,7 @@
         <label for="staff-role">Rôle</label>
         <select id="staff-role" name="role" required>
             <option value="utilisateur" <?= ($oldInput['role'] ?? '') === 'utilisateur' ? 'selected' : '' ?>>Utilisateur — saisie et suivi des commandes</option>
-            <option value="gestionnaire" <?= ($oldInput['role'] ?? '') === 'gestionnaire' ? 'selected' : '' ?>>Gestionnaire — activité, clients et produits</option>
+            <option value="gestionnaire" <?= ($oldInput['role'] ?? '') === 'gestionnaire' ? 'selected' : '' ?>>Gestionnaire — suivi et mise à jour des statuts de commande</option>
             <option value="admin" <?= ($oldInput['role'] ?? '') === 'admin' ? 'selected' : '' ?>>Administrateur — comptes et attribution des rôles</option>
         </select>
         <label for="staff-password">Mot de passe temporaire (8 caractères minimum)</label>
@@ -56,7 +56,7 @@
                                     <label class="sr-only" for="role-<?= (int) $account['id'] ?>">Nouveau rôle pour <?= htmlspecialchars($account['nom'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></label>
                                     <select id="role-<?= (int) $account['id'] ?>" name="role">
                                         <option value="utilisateur" <?= $account['role'] === 'utilisateur' ? 'selected' : '' ?>>Utilisateur</option>
-                                        <option value="gestionnaire" <?= $account['role'] === 'gestionnaire' ? 'selected' : '' ?>>Gestionnaire</option>
+                                        <option value="gestionnaire" <?= $account['role'] === 'gestionnaire' ? 'selected' : '' ?>>Gestionnaire — statuts des commandes</option>
                                         <option value="admin" <?= $account['role'] === 'admin' ? 'selected' : '' ?>>Administrateur</option>
                                     </select>
                                     <button type="submit" class="button-link button-outline">Enregistrer</button>

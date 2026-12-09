@@ -12,6 +12,8 @@ Le point d’entrée `public/index.php` charge `config/bootstrap.php` pour initi
 
 La connexion PDO est centralisée dans `config/database.php` et utilise `database/petal.db`. Le schéma et les données de démonstration sont définis dans `database/Schema.sql` et `database/seed.sql`. Les mots de passe des comptes sont stockés avec `password_hash()` et vérifiés avec `password_verify()`.
 
+Pour ajouter le suivi des statuts à une base existante, exécuter `sqlite3 database/petal.db < database/statutCommande.sql`. Ce script conserve les lignes déjà présentes dans `statut_commande`, crée `historique_statut_commande` et initialise l’historique des commandes existantes.
+
 Comptes de démonstration : `admin@tianapetals.test` (administrateur) et `client@tianapetals.test` (client), avec le mot de passe `password`.
 
 ## Rôles et autorisations
@@ -28,12 +30,12 @@ Le rôle visiteur est représenté par une absence de session et n’est pas enr
 
 ## Données
 
-- `utilisateurs` contient les identifiants, les coordonnées et le rôle.
-- `clients` associe un profil client à un compte utilisateur.
-- `categories` définit les types de produits (`bouquet`, `fleur`), référencés par les produits.
-- `produits` contient prix, promotion, stock et image.
-- `commandes` relie un client à une commande ; `commande_articles` conserve les lignes et les prix au moment de l’achat.
-- `livreurs` référence les livreurs attribués aux commandes.
+- `utilisateur` contient les identifiants et coordonnées ; `role` associe chaque compte à un rôle.
+- `client` associe un profil client à un compte utilisateur.
+- `categorie` définit les types de produits, référencés par `produit`.
+- `commande` relie un client à une commande ; `commande_article` conserve les lignes et les prix au moment de l’achat.
+- `statut_commande` conserve les statuts disponibles ; `historique_statut_commande` enregistre le statut initial et les changements suivants, leur date et l’utilisateur qui les a effectués.
+- `livreur` et `mode_paiement` référencent les livreurs et les modes de paiement.
 
 Le script SQL conserve les données existantes et ajoute les rôles, catégories et relations requises. Effectuer une sauvegarde de la base avant toute mise à niveau.
 

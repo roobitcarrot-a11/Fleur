@@ -115,3 +115,12 @@ ON CONFLICT(reference) DO UPDATE SET
     adresse_livraison  = excluded.adresse_livraison,
     paiement_reference = excluded.paiement_reference,
     montant_total      = excluded.montant_total;
+
+INSERT INTO historique_statut_commande (id_commande, id_statut, date_changement)
+SELECT c.id_commande, c.id_statut, c.date_creation
+FROM commande AS c
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM historique_statut_commande AS h
+    WHERE h.id_commande = c.id_commande
+);

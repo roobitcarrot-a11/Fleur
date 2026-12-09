@@ -42,6 +42,7 @@
     <button type="submit" class="button-link">Filtrer</button>
 </form>
 
+<?php if ($canCreateProduct): ?>
 <form action="/admin/produits/ajouter" method="post" enctype="multipart/form-data" class="form-panel admin-product-form" data-ajax-form>
     <h2>Ajouter un produit</h2>
     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
@@ -64,6 +65,7 @@
     <input id="nouveau-image" type="file" name="image" accept="image/jpeg,image/png,image/webp">
     <button type="submit" class="button-link">Ajouter au catalogue</button>
 </form>
+<?php endif; ?>
 
 <?php if ($produits === []): ?>
     <section class="empty-state compact-empty">
