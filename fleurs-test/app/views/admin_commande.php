@@ -32,6 +32,7 @@
             </dl>
         </section>
 
+        <?php if ($canManageOrders): ?>
         <aside class="form-panel">
             <h2>Mettre à jour le suivi</h2>
             <p>Livreur actuel : <strong><?= htmlspecialchars($commande['livreur'] ?? 'Non assigné', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></strong></p>
@@ -64,6 +65,7 @@
                 <button type="submit" class="button-link">Enregistrer le suivi</button>
             </form>
         </aside>
+        <?php endif; ?>
     </div>
 
     <section class="admin-section">

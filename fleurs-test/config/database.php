@@ -21,6 +21,16 @@ if (!($pdo instanceof PDO)) {
     ]);
 
     $pdo->exec('PRAGMA foreign_keys = ON');
+    $schemaPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'database' . DIRECTORY_SEPARATOR . 'Schema.sql';
+    $schema = file_get_contents($schemaPath);
+    if ($schema === false) {
+        throw new RuntimeException('Le schéma SQLite est introuvable.');
+    }
+    $pdo->exec($schema);
+
+    if ((int) $pdo->query('PRAGMA foreign_keys')->fetchColumn() !== 1) {
+        throw new RuntimeException('Les clés étrangères SQLite ne sont pas activées.');
+    }
 
     $GLOBALS['tiana_petals_pdo'] = $pdo;
 }

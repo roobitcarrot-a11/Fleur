@@ -55,22 +55,31 @@ final class ClientController extends BaseController
             'adresse' => $address,
         ];
 
-        if (
-            $name === ''
-            || strlen($name) > 120
-            || filter_var($email, FILTER_VALIDATE_EMAIL) === false
-            || strlen($email) > 180
-            || strlen($telephone) > 40
-            || $address === ''
-            || strlen($address) > 65535
-            || strlen($password) < 8
-            || strlen($password) > 72
-            || $password !== $confirmation
-        ) {
+        $fieldErrors = [];
+        if ($name === '' || strlen($name) > 120) {
+            $fieldErrors['nom'] = 'Saisissez un nom de 1 à 120 caractères.';
+        }
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 180) {
+            $fieldErrors['email'] = 'Saisissez une adresse e-mail valide.';
+        }
+        if (strlen($telephone) > 40) {
+            $fieldErrors['telephone'] = 'Le téléphone ne peut pas dépasser 40 caractères.';
+        }
+        if ($address === '' || strlen($address) > 65535) {
+            $fieldErrors['adresse'] = 'Saisissez une adresse de livraison.';
+        }
+        if (strlen($password) < 8 || strlen($password) > 72) {
+            $fieldErrors['mot_de_passe'] = 'Le mot de passe doit contenir 8 à 72 octets.';
+        }
+        if ($password !== $confirmation) {
+            $fieldErrors['confirmation_mot_de_passe'] = 'Les deux mots de passe ne correspondent pas.';
+        }
+        if ($fieldErrors !== []) {
             $this->setFlash(
                 'error',
                 'Vérifiez les champs : nom, adresse e-mail valide, adresse de livraison et mot de passe (8 à 72 octets, confirmation identique).',
-                $oldInput
+                $oldInput,
+                $fieldErrors
             );
             Flight::redirect('/inscription', 303);
             return;
@@ -83,7 +92,13 @@ final class ClientController extends BaseController
                 ($exception->getCode() === '23000' && (int) ($exception->errorInfo[1] ?? 0) === 1062)
                 || str_contains(strtolower($exception->getMessage()), 'unique constraint failed')
             ) {
-                $this->setFlash('error', 'Cette adresse e-mail est déjà associée à un compte.', $oldInput);
+                $this->setFlash(
+                    'error',
+                    'Cette adresse e-mail est déjà associée à un compte.',
+                    $oldInput,
+                    ['email' => 'Cette adresse e-mail est déjà utilisée.'],
+                    ['email' => 'Cette adresse e-mail est déjà utilisée.']
+                );
                 Flight::redirect('/inscription', 303);
                 return;
             }
@@ -121,7 +136,7 @@ final class ClientController extends BaseController
         if (
             is_array($account)
             && in_array($account['role'], ['client', 'utilisateur', 'gestionnaire', 'admin'], true)
-            && ($account['role'] !== 'client' || $account['client_id'] !== null)
+            && (!in_array($account['role'], ['client', 'utilisateur'], true) || $account['client_id'] !== null)
             && password_verify($password, (string) $account['mot_de_passe'])
         ) {
             session_regenerate_id(true);
@@ -143,7 +158,15 @@ final class ClientController extends BaseController
             return;
         }
 
-        $this->setFlash('error', 'Adresse e-mail ou mot de passe incorrect.', ['email' => $email]);
+        $this->setFlash(
+            'error',
+            'Adresse e-mail ou mot de passe incorrect.',
+            ['email' => $email],
+            [
+                'email' => 'Vérifiez les identifiants saisis.',
+                'mot_de_passe' => 'Vérifiez les identifiants saisis.',
+            ]
+        );
         Flight::redirect('/connexion', 303);
     }
 
@@ -224,10 +247,15 @@ final class ClientController extends BaseController
         $product = $productId === null ? null : $this->productModel->findById((int) $productId);
 
         if ($product === null || $quantity === null || $quantity > 99) {
-            $this->setFlash('error', 'Choisissez un produit existant et une quantité comprise entre 1 et 99.', [
-                'produit_id' => (string) ($productId ?? ''),
-                'quantite' => $this->postString('quantite'),
-            ]);
+            $this->setFlash(
+                'error',
+                'Choisissez un produit existant et une quantité comprise entre 1 et 99.',
+                [
+                    'produit_id' => (string) ($productId ?? ''),
+                    'quantite' => $this->postString('quantite'),
+                ],
+                ['quantite' => 'La quantité doit être comprise entre 1 et 99.']
+            );
             Flight::redirect($product === null ? '/' : '/produits/' . $productId, 303);
             return;
         }
@@ -253,10 +281,15 @@ final class ClientController extends BaseController
             || !isset($_SESSION['panier'][$productId])
             || $this->productModel->findById((int) $productId) === null
         ) {
-            $this->setFlash('error', 'Vérifiez le produit et indiquez une quantité comprise entre 1 et 99.', [
-                'produit_id' => (string) ($productId ?? ''),
-                'quantite' => $this->postString('quantite'),
-            ]);
+            $this->setFlash(
+                'error',
+                'Vérifiez le produit et indiquez une quantité comprise entre 1 et 99.',
+                [
+                    'produit_id' => (string) ($productId ?? ''),
+                    'quantite' => $this->postString('quantite'),
+                ],
+                ['quantite' => 'La quantité doit être comprise entre 1 et 99.']
+            );
             Flight::redirect('/panier', 303);
             return;
         }
@@ -304,10 +337,15 @@ final class ClientController extends BaseController
             || $quantity > 99
         ) {
             $productExists = $productId !== null && $product !== null;
-            $this->setFlash('error', 'Choisissez un produit existant et une quantité comprise entre 1 et 99.', [
-                'produit_id' => (string) ($productId ?? ''),
-                'quantite' => $this->postString('quantite'),
-            ]);
+            $this->setFlash(
+                'error',
+                'Choisissez un produit existant et une quantité comprise entre 1 et 99.',
+                [
+                    'produit_id' => (string) ($productId ?? ''),
+                    'quantite' => $this->postString('quantite'),
+                ],
+                ['quantite' => 'La quantité doit être comprise entre 1 et 99.']
+            );
             Flight::redirect($productExists ? '/produits/' . $productId : '/', 303);
             return;
         }
@@ -363,10 +401,22 @@ final class ClientController extends BaseController
             !in_array($paymentMethod, ['mobile_money', 'cash'], true)
             || strlen($paymentReference) > 100
         ) {
-            $this->setFlash('error', 'Choisissez un mode de paiement valide et une référence de 100 caractères maximum.', [
-                'mode_paiement' => $paymentMethod,
-                'reference_paiement' => $paymentReference,
-            ]);
+            $fieldErrors = [];
+            if (!in_array($paymentMethod, ['mobile_money', 'cash'], true)) {
+                $fieldErrors['mode_paiement'] = 'Choisissez un mode de paiement.';
+            }
+            if (strlen($paymentReference) > 100) {
+                $fieldErrors['reference_paiement'] = 'La référence ne peut pas dépasser 100 caractères.';
+            }
+            $this->setFlash(
+                'error',
+                'Vérifiez les champs signalés.',
+                [
+                    'mode_paiement' => $paymentMethod,
+                    'reference_paiement' => $paymentReference,
+                ],
+                $fieldErrors
+            );
             Flight::redirect('/commande', 303);
             return;
         }
@@ -378,19 +428,20 @@ final class ClientController extends BaseController
             return;
         }
 
-        // Use OrderModel to create the order
-        $orderModel = new OrderModel(
-            $this->pdo,
-            $this->config['paths']['orders'] ?? 'orders.json'
-        );
+        $orderModel = new OrderModel($this->pdo);
 
-        $reference = $orderModel->create(
-            (int) $client['id'],
-            $paymentMethod,
-            $paymentReference === '' ? null : $paymentReference,
-            $articles,
-            (float) $this->itemsTotal($articles)
-        );
+        try {
+            $reference = $orderModel->create(
+                (int) $client['id'],
+                $paymentMethod,
+                $paymentReference === '' ? null : $paymentReference,
+                $articles
+            );
+        } catch (DomainException $exception) {
+            $this->setFlash('error', $exception->getMessage());
+            Flight::redirect('/panier', 303);
+            return;
+        }
 
         if (isset($_SESSION['achat_direct'])) {
             unset($_SESSION['achat_direct']);
@@ -412,22 +463,39 @@ final class ClientController extends BaseController
         }
 
         $name = $this->postString('nom');
+        $email = strtolower($this->postString('email'));
         $contact = $this->postString('contact');
         $address = $this->postString('adresse');
         $oldPassword = $this->postRawString('ancien_mot_de_passe');
         $newPassword = $this->postRawString('nouveau_mot_de_passe');
         $passwordConfirmation = $this->postRawString('confirmation_mot_de_passe');
-        $oldInput = ['nom' => $name, 'contact' => $contact, 'adresse' => $address];
+        $oldInput = [
+            'nom' => $name,
+            'email' => $email,
+            'contact' => $contact,
+            'adresse' => $address,
+        ];
 
-        if (
-            $name === ''
-            || $contact === ''
-            || $address === ''
-            || strlen($name) > 120
-            || strlen($contact) > 40
-            || strlen($address) > 500
-        ) {
-            $this->setFlash('error', 'Le nom, le contact et l’adresse de livraison sont obligatoires.', $oldInput);
+        $fieldErrors = [];
+        if ($name === '' || strlen($name) > 120) {
+            $fieldErrors['nom'] = 'Saisissez un nom de 1 à 120 caractères.';
+        }
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 180) {
+            $fieldErrors['email'] = 'Saisissez une adresse e-mail valide.';
+        }
+        if ($contact === '' || strlen($contact) > 40) {
+            $fieldErrors['contact'] = 'Saisissez un contact de 1 à 40 caractères.';
+        }
+        if ($address === '' || strlen($address) > 500) {
+            $fieldErrors['adresse'] = 'Saisissez une adresse de livraison valide.';
+        }
+        if ($fieldErrors !== []) {
+            $this->setFlash(
+                'error',
+                'Vérifiez les champs signalés.',
+                $oldInput,
+                $fieldErrors
+            );
             Flight::redirect($returnTo, 303);
             return;
         }
@@ -435,7 +503,8 @@ final class ClientController extends BaseController
         $client = $this->currentClient();
         $clientId = filter_var($client['id'] ?? null, FILTER_VALIDATE_INT);
         $accountStatement = $this->pdo->prepare(
-            'SELECT mot_de_passe FROM utilisateurs WHERE id = :id LIMIT 1'
+            'SELECT mot_de_passe FROM utilisateurs
+             WHERE id = :id AND deleted_at IS NULL LIMIT 1'
         );
         $accountStatement->execute(['id' => $clientId === false ? 0 : $clientId]);
         $account = $accountStatement->fetch();
@@ -454,7 +523,12 @@ final class ClientController extends BaseController
                 $oldPassword === ''
                 || !password_verify($oldPassword, $passwordHash)
             ) {
-                $this->setFlash('error', 'Le mot de passe actuel est incorrect.', $oldInput);
+                $this->setFlash(
+                    'error',
+                    'Le mot de passe actuel est incorrect.',
+                    $oldInput,
+                    ['ancien_mot_de_passe' => 'Vérifiez votre mot de passe actuel.']
+                );
                 Flight::redirect($returnTo, 303);
                 return;
             }
@@ -463,7 +537,19 @@ final class ClientController extends BaseController
                 || strlen($newPassword) > 72
                 || $newPassword !== $passwordConfirmation
             ) {
-                $this->setFlash('error', 'Le nouveau mot de passe doit contenir entre 8 et 72 octets et les deux saisies doivent correspondre.', $oldInput);
+                $passwordErrors = [];
+                if (strlen($newPassword) < 8 || strlen($newPassword) > 72) {
+                    $passwordErrors['nouveau_mot_de_passe'] = 'Le mot de passe doit contenir 8 à 72 octets.';
+                }
+                if ($newPassword !== $passwordConfirmation) {
+                    $passwordErrors['confirmation_mot_de_passe'] = 'Les deux mots de passe ne correspondent pas.';
+                }
+                $this->setFlash(
+                    'error',
+                    'Vérifiez les champs signalés.',
+                    $oldInput,
+                    $passwordErrors
+                );
                 Flight::redirect($returnTo, 303);
                 return;
             }
@@ -472,19 +558,31 @@ final class ClientController extends BaseController
 
         $updateStatement = $this->pdo->prepare(
             'UPDATE utilisateurs
-             SET nom = :nom, telephone = :telephone, adresse_livraison = :adresse,
-                 mot_de_passe = :mot_de_passe
-             WHERE id = :id'
+             SET nom = :nom, email = :email, telephone = :telephone,
+                 adresse_livraison = :adresse, mot_de_passe = :mot_de_passe,
+                 date_modification = CURRENT_TIMESTAMP
+             WHERE id = :id AND deleted_at IS NULL'
         );
-        $updateStatement->execute([
-            'nom' => $name,
-            'telephone' => $contact,
-            'adresse' => $address,
-            'mot_de_passe' => $passwordHash,
-            'id' => $clientId,
-        ]);
+        try {
+            $updateStatement->execute([
+                'nom' => $name,
+                'email' => $email,
+                'telephone' => $contact,
+                'adresse' => $address,
+                'mot_de_passe' => $passwordHash,
+                'id' => $clientId,
+            ]);
+        } catch (PDOException $exception) {
+            if (str_contains(strtolower($exception->getMessage()), 'unique constraint failed')) {
+                $this->setFlash('error', 'Cette adresse e-mail est déjà associée à un compte.', $oldInput);
+                Flight::redirect($returnTo, 303);
+                return;
+            }
+            throw $exception;
+        }
 
         $_SESSION['client']['nom'] = $name;
+        $_SESSION['client']['email'] = $email;
         $_SESSION['client']['contact'] = $contact;
         $_SESSION['client']['adresse'] = $address;
         $this->setFlash('success', 'Votre profil a été mis à jour.');
@@ -518,6 +616,7 @@ final class ClientController extends BaseController
             return [[
                 'produit_id' => $directPurchase['produit_id'],
                 'produit' => $product,
+                'nom' => (string) $product['nom'],
                 'quantite' => $directPurchase['quantite'],
                 'prix_unitaire' => $unitPrice,
                 'sous_total' => round($unitPrice * $directPurchase['quantite'], 2),
@@ -531,6 +630,7 @@ final class ClientController extends BaseController
             $items[] = [
                 'produit_id' => (int) $productId,
                 'produit' => $product,
+                'nom' => $product === null ? '' : (string) $product['nom'],
                 'quantite' => $quantity,
                 'prix_unitaire' => $unitPrice,
                 'sous_total' => round($unitPrice * $quantity, 2),
@@ -550,22 +650,8 @@ final class ClientController extends BaseController
 
         $orders = [];
         if ($showOrders) {
-            $orderModel = new OrderModel(
-                $this->pdo,
-                $this->config['paths']['orders'] ?? 'orders.json'
-            );
-
-            $allOrders = $orderModel->listAll('client');
-
-            $clientOrders = array_filter($allOrders, fn ($order) => (int) ($order['client_id'] ?? 0) === (int) $client['id']);
-
-            $orders = array_values($clientOrders);
-            usort(
-                $orders,
-                static fn (array $left, array $right): int =>
-                    (strtotime((string) ($right['created_at'] ?? '')) ?: 0)
-                    <=> (strtotime((string) ($left['created_at'] ?? '')) ?: 0)
-            );
+            $orderModel = new OrderModel($this->pdo);
+            $orders = $orderModel->listForUser((int) $client['id']);
         }
 
         $this->renderPage('profil', $showOrders ? 'Mon profil et mes commandes' : 'Mon compte', [
@@ -603,9 +689,9 @@ final class ClientController extends BaseController
     private function homeForRole(string $role): string
     {
         return match ($role) {
-            'utilisateur' => '/admin/commandes',
+            'utilisateur', 'client' => '/profil',
             'gestionnaire', 'admin' => '/admin',
-            default => '/profil',
+            default => '/',
         };
     }
 }

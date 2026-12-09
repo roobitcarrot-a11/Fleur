@@ -11,7 +11,7 @@
     <a class="button-link" href="/admin/commandes/nouveau">Saisir une commande</a>
 </section>
 
-<form action="/admin/commandes" method="get" class="filter-form admin-filter">
+<form action="/admin/commandes" method="get" class="filter-form admin-filter" data-live-filter>
     <label>
         <span>Rechercher une commande, un client ou un produit</span>
         <input type="search" name="q" value="<?= htmlspecialchars($search, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" placeholder="Ex. CMD-..., roses">
@@ -77,7 +77,7 @@
                         <td><?= number_format((float) ($order['total'] ?? 0), 0, ',', ' ') ?> Ariary</td>
                         <td><span class="status-label">État : <?= htmlspecialchars($order['statut'] ?? 'inconnu', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span></td>
                         <td><?= htmlspecialchars($order['livreur'] ?? 'Non assigné', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
-                        <td><a class="table-link" href="/admin/commandes/<?= rawurlencode((string) $order['id']) ?>">Détails et gestion</a></td>
+                        <td><a class="table-link" href="/admin/commandes/<?= rawurlencode((string) $order['id']) ?>"><?= $canManageOrders ? 'Détails et gestion' : 'Consulter' ?></a></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>

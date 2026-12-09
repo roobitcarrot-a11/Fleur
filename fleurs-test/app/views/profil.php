@@ -18,6 +18,9 @@
         <label for="nom">Nom complet</label>
         <input id="nom" type="text" name="nom" maxlength="120" value="<?= htmlspecialchars($oldInput['nom'] ?? $client['nom'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" required>
 
+        <label for="email">Adresse e-mail</label>
+        <input id="email" type="email" name="email" maxlength="180" value="<?= htmlspecialchars($oldInput['email'] ?? $client['email'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" autocomplete="email" required>
+
         <label for="contact">Contact (téléphone ou autre moyen)</label>
         <input id="contact" type="text" name="contact" maxlength="40" value="<?= htmlspecialchars($oldInput['contact'] ?? $client['contact'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" required>
 

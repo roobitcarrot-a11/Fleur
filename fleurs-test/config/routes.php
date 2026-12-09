@@ -36,6 +36,7 @@ return static function (
     Flight::route('POST /admin/produits/ajouter', [$adminController, 'addProduct']);
     Flight::route('POST /admin/produits/modifier', [$adminController, 'updateProduct']);
     Flight::route('POST /admin/produits/supprimer', [$adminController, 'deleteProduct']);
+    Flight::route('POST /admin/produits/supprimer-definitivement', [$adminController, 'hardDeleteProduct']);
     Flight::route('POST /admin/commandes/modifier', [$adminController, 'updateOrder']);
     Flight::route('GET /admin/clients', [$clientManagementController, 'index']);
     Flight::route('GET /admin/clients/nouveau', [$clientManagementController, 'createForm']);
@@ -43,6 +44,7 @@ return static function (
     Flight::route('GET /admin/clients/@id/modifier', [$clientManagementController, 'editForm']);
     Flight::route('POST /admin/clients/modifier', [$clientManagementController, 'update']);
     Flight::route('POST /admin/clients/supprimer', [$clientManagementController, 'delete']);
+    Flight::route('POST /admin/clients/supprimer-definitivement', [$clientManagementController, 'hardDelete']);
     Flight::route('GET /admin/clients/@id', [$clientManagementController, 'detail']);
     Flight::route('GET /admin/acces', [$adminAccessController, 'index']);
     Flight::route('POST /admin/acces/ajouter', [$adminAccessController, 'create']);

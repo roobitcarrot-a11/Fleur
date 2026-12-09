@@ -2,29 +2,26 @@
 
 declare(strict_types=1);
 
-class ProductModel
+final class ProductModel
 {
-    public function __construct(protected PDO $pdo) {}
+    public function __construct(private readonly PDO $pdo)
+    {
+    }
 
     public function loadActive(): array
     {
-        $statement = $this->pdo->query(
-            'SELECT id, nom, `type`, prix, promo, stock, image_path, description
-             FROM produits
-             WHERE actif = 1
-             ORDER BY id'
-        );
-        $products = $statement->fetchAll(\PDO::FETCH_ASSOC);
-
-        return array_map(fn (array $product) => $this->format($product), $products);
+        return $this->search('');
     }
 
     public function findById(int $id): ?array
     {
         $statement = $this->pdo->prepare(
-            'SELECT id, nom, `type`, prix, promo, stock, image_path, description
-             FROM produits
-             WHERE id = :id AND actif = 1
+            'SELECT p.id, p.nom, c.code AS type, p.prix, p.promo, p.stock,
+                    p.image_path, p.description
+             FROM produits AS p
+             INNER JOIN categories AS c ON c.id = p.categorie_id
+             WHERE p.id = :id AND p.actif = 1 AND p.deleted_at IS NULL
+                   AND c.deleted_at IS NULL
              LIMIT 1'
         );
         $statement->execute(['id' => $id]);
@@ -33,69 +30,99 @@ class ProductModel
         return $product === false ? null : $this->format($product);
     }
 
-    public function search(string $search, string $type = ''): array
-    {
-        $conditions = ['actif = 1'];
+    public function search(
+        string $search,
+        string $type = '',
+        string $sort = 'nom',
+        string $direction = 'asc'
+    ): array {
+        $sortColumns = [
+            'nom' => 'p.nom',
+            'prix' => 'p.prix',
+            'promo' => 'p.promo',
+            'stock' => 'p.stock',
+        ];
+        $sortColumn = $sortColumns[$sort] ?? $sortColumns['nom'];
+        $sortDirection = strtolower($direction) === 'desc' ? 'DESC' : 'ASC';
+        $conditions = ['p.actif = 1', 'p.deleted_at IS NULL', 'c.deleted_at IS NULL'];
         $parameters = [];
 
         if ($search !== '') {
-            $conditions[] = '(nom LIKE :nom OR description LIKE :description)';
+            $conditions[] = '(p.nom LIKE :nom OR p.description LIKE :description)';
             $parameters['nom'] = '%' . $search . '%';
             $parameters['description'] = '%' . $search . '%';
         }
-
         if ($type !== '') {
-            $conditions[] = '`type` = :type';
+            $conditions[] = 'c.code = :type';
             $parameters['type'] = $type;
         }
 
-        $where = implode(' AND ', $conditions);
         $statement = $this->pdo->prepare(
-            'SELECT id, nom, `type`, prix, promo, stock, image_path, description
-             FROM produits
-             WHERE ' . $where . '
-             ORDER BY id'
+            'SELECT p.id, p.nom, c.code AS type, p.prix, p.promo, p.stock,
+                    p.image_path, p.description
+             FROM produits AS p
+             INNER JOIN categories AS c ON c.id = p.categorie_id
+             WHERE ' . implode(' AND ', $conditions) . '
+             ORDER BY ' . $sortColumn . ' ' . $sortDirection . ', p.id DESC'
         );
+        $statement->execute($parameters);
 
-        foreach ($parameters as $key => $value) {
-            $statement->bindValue(':' . $key, $value, PDO::PARAM_STR);
-        }
-
-        $statement->execute();
-        return array_map(fn (array $product) => $this->format($product), $statement->fetchAll(\PDO::FETCH_ASSOC));
+        return array_map(
+            fn (array $product): array => $this->format($product),
+            $statement->fetchAll(PDO::FETCH_ASSOC)
+        );
     }
 
-    public function create(string $name, string $type, float $price, int $promo, int $stock, ?string $imagePath, string $description): bool
-    {
+    public function create(
+        string $name,
+        string $type,
+        float $price,
+        int $promo,
+        int $stock,
+        ?string $imagePath,
+        string $description
+    ): bool {
+        $categoryId = $this->categoryId($type);
         $statement = $this->pdo->prepare(
-            'INSERT INTO produits (nom, `type`, prix, promo, stock, image_path, description)
-             VALUES (:nom, :type, :prix, :promo, :stock, :image_path, :description)'
+            'INSERT INTO produits
+                (categorie_id, nom, prix, promo, stock, image_path, description)
+             VALUES
+                (:categorie_id, :nom, :prix, :promo, :stock, :image_path, :description)'
         );
 
         return $statement->execute([
+            'categorie_id' => $categoryId,
             'nom' => $name,
-            'type' => $type,
             'prix' => $price,
             'promo' => $promo,
             'stock' => $stock,
-            'image_path' => $imagePath ?? null,
+            'image_path' => $imagePath,
             'description' => $description === '' ? null : $description,
         ]);
     }
 
-    public function update(int $id, string $name, string $type, float $price, int $promo, int $stock, ?string $imagePath, string $description): bool
-    {
+    public function update(
+        int $id,
+        string $name,
+        string $type,
+        float $price,
+        int $promo,
+        int $stock,
+        ?string $imagePath,
+        string $description
+    ): bool {
         $statement = $this->pdo->prepare(
             'UPDATE produits
-             SET nom = :nom, `type` = :type, prix = :prix, promo = :promo,
-                 stock = :stock, image_path = :image_path, description = :description
-             WHERE id = :id AND actif = 1'
+             SET categorie_id = :categorie_id, nom = :nom, prix = :prix,
+                 promo = :promo, stock = :stock, image_path = :image_path,
+                 description = :description, date_modification = CURRENT_TIMESTAMP
+             WHERE id = :id AND actif = 1 AND deleted_at IS NULL'
         );
 
         return $statement->execute([
             'id' => $id,
+            'categorie_id' => $this->categoryId($type),
             'nom' => $name,
-            'type' => $type,
             'prix' => $price,
             'promo' => $promo,
             'stock' => $stock,
@@ -106,8 +133,28 @@ class ProductModel
 
     public function delete(int $id): bool
     {
-        $statement = $this->pdo->prepare('DELETE FROM produits WHERE id = :id');
+        $statement = $this->pdo->prepare(
+            'UPDATE produits
+             SET actif = 0, deleted_at = CURRENT_TIMESTAMP,
+                 date_modification = CURRENT_TIMESTAMP
+             WHERE id = :id AND deleted_at IS NULL'
+        );
+
         return $statement->execute(['id' => $id]);
+    }
+
+    private function categoryId(string $code): int
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT id FROM categories WHERE code = :code AND deleted_at IS NULL LIMIT 1'
+        );
+        $statement->execute(['code' => $code]);
+        $id = $statement->fetchColumn();
+        if ($id === false) {
+            throw new InvalidArgumentException('La catégorie du produit est inconnue.');
+        }
+
+        return (int) $id;
     }
 
     private function format(array $product): array

@@ -6,6 +6,7 @@ $root = dirname(__DIR__);
 $separator = DIRECTORY_SEPARATOR;
 
 require $root . $separator . 'vendor' . $separator . 'autoload.php';
+Flight::set('flight.log_errors', true);
 
 $config = require __DIR__ . $separator . 'app.php';
 $pdo = require __DIR__ . $separator . 'database.php';
@@ -20,7 +21,6 @@ session_set_cookie_params($cookieOptions);
 session_start();
 
 require_once $root . $separator . 'app' . $separator . 'controllers' . $separator . 'BaseController.php';
-require_once $root . $separator . 'app' . $separator . 'services' . $separator . 'JsonStore.php';
 require_once $root . $separator . 'app' . $separator . 'models' . $separator . 'UserModel.php';
 require_once $root . $separator . 'app' . $separator . 'models' . $separator . 'ProductModel.php';
 require_once $root . $separator . 'app' . $separator . 'models' . $separator . 'OrderModel.php';

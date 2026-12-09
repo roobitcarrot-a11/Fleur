@@ -310,6 +310,18 @@ h3 {
     color: var(--warning);
 }
 
+.field-error {
+    display: block;
+    margin-top: -8px;
+    color: var(--danger);
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+[aria-invalid="true"] {
+    border-color: var(--danger) !important;
+}
+
 .toast-close {
     position: absolute;
     top: 8px;

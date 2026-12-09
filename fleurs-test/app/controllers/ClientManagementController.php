@@ -40,8 +40,7 @@ final class ClientManagementController extends BaseController
         $countStatement = $this->pdo->prepare(
             'SELECT COUNT(*)
              FROM utilisateurs AS u
-             INNER JOIN clients AS c ON c.utilisateur_id = u.id
-             WHERE u.`role` = \'client\'' . $searchSql
+             WHERE u.`role` IN (\'client\', \'utilisateur\') AND u.deleted_at IS NULL' . $searchSql
         );
         $this->bindSearch($countStatement, $search);
         $countStatement->execute();
@@ -52,11 +51,11 @@ final class ClientManagementController extends BaseController
 
         $clientsStatement = $this->pdo->prepare(
             'SELECT u.id, u.nom, u.email, u.telephone, u.adresse_livraison,
-                    u.date_creation, COUNT(co.id) AS nombre_commandes
+                    u.date_creation, COUNT(DISTINCT co.id) AS nombre_commandes
              FROM utilisateurs AS u
-             INNER JOIN clients AS c ON c.utilisateur_id = u.id
-             LEFT JOIN commandes AS co ON co.utilisateur_id = u.id
-             WHERE u.`role` = \'client\'' . $searchSql . '
+             LEFT JOIN commandes AS co
+                    ON co.utilisateur_id = u.id AND co.deleted_at IS NULL
+             WHERE u.`role` IN (\'client\', \'utilisateur\') AND u.deleted_at IS NULL' . $searchSql . '
              GROUP BY u.id, u.nom, u.email, u.telephone, u.adresse_livraison, u.date_creation
              ORDER BY ' . $sortColumns[$sort] . ' ' . strtoupper($direction) . ', u.id DESC
              LIMIT :limit OFFSET :offset'
@@ -66,20 +65,15 @@ final class ClientManagementController extends BaseController
         $clientsStatement->bindValue(':offset', $offset, PDO::PARAM_INT);
         $clientsStatement->execute();
         $clients = $clientsStatement->fetchAll(\PDO::FETCH_ASSOC);
-
-        // Add order counts from JSON store
-        $orderCounts = [];
-        foreach (JsonStore::readList($this->config['paths']['orders']) as $order) {
-            $orderClientId = filter_var($order['client_id'] ?? null, FILTER_VALIDATE_INT);
-            if ($orderClientId !== false && $orderClientId !== null) {
-                $orderCounts[$orderClientId] = ($orderCounts[$orderClientId] ?? 0) + 1;
-            }
+        $isAdmin = ($_SESSION['client']['role'] ?? '') === 'admin';
+        $archivedClients = [];
+        if ($isAdmin) {
+            $archivedClients = $this->pdo->query(
+                'SELECT id, nom, email FROM utilisateurs
+                 WHERE role IN (\'client\', \'utilisateur\') AND deleted_at IS NOT NULL
+                 ORDER BY nom, id'
+            )->fetchAll(PDO::FETCH_ASSOC);
         }
-        foreach ($clients as &$customer) {
-            $customer['nombre_commandes'] = (int) $customer['nombre_commandes']
-                + ($orderCounts[(int) $customer['id']] ?? 0);
-        }
-        unset($customer);
 
         $this->renderPage('admin_clients', 'Gestion des clients', [
             'clients' => $clients,
@@ -89,6 +83,8 @@ final class ClientManagementController extends BaseController
             'page' => $page,
             'totalPages' => $totalPages,
             'totalClients' => $totalClients,
+            'isAdmin' => $isAdmin,
+            'archivedClients' => $archivedClients,
         ]);
     }
 
@@ -116,29 +112,17 @@ final class ClientManagementController extends BaseController
             Flight::response()->status(404);
         }
 
-        // Load orders for this client from JSON store
         $orders = [];
         if ($client !== null) {
             $databaseOrders = $this->pdo->prepare(
-                'SELECT `reference` AS id, montant_total AS total, statut,
+                'SELECT reference AS id, montant_total AS total, statut,
                         paiement_mode AS mode_paiement, date_creation AS created_at
                  FROM commandes
-                 WHERE utilisateur_id = :id
+                 WHERE utilisateur_id = :id AND deleted_at IS NULL
                  ORDER BY date_creation DESC'
             );
             $databaseOrders->execute(['id' => (int) $client['id']]);
             $orders = $databaseOrders->fetchAll();
-
-            foreach (JsonStore::readList($this->config['paths']['orders']) as $order) {
-                if ((string) ($order['client_id'] ?? '') === (string) $client['id']) {
-                    $orders[] = $order;
-                }
-            }
-            usort(
-                $orders,
-                static fn (array $left, array $right): int =>
-                    strcmp((string) ($right['created_at'] ?? ''), (string) ($left['created_at'] ?? ''))
-            );
         }
 
         $this->renderPage('admin_client_detail', $client === null ? 'Client introuvable' : 'Fiche client', [
@@ -180,7 +164,7 @@ final class ClientManagementController extends BaseController
             $this->pdo->beginTransaction();
             $insertUser = $this->pdo->prepare(
                 'INSERT INTO utilisateurs
-                    (nom, email, telephone, adresse_livraison, mot_de_passe, `role`)
+                    (nom, email, telephone, adresse_livraison, mot_de_passe, role)
                  VALUES (:nom, :email, :telephone, :adresse, :mot_de_passe, \'client\')'
             );
             $insertUser->execute([
@@ -190,11 +174,6 @@ final class ClientManagementController extends BaseController
                 'adresse' => $values['adresse'],
                 'mot_de_passe' => password_hash($values['mot_de_passe'], PASSWORD_DEFAULT),
             ]);
-            $clientId = (int) $this->pdo->lastInsertId();
-            $insertClient = $this->pdo->prepare(
-                'INSERT INTO clients (utilisateur_id) VALUES (:id)'
-            );
-            $insertClient->execute(['id' => $clientId]);
             $this->pdo->commit();
         } catch (\PDOException $exception) {
             if ($this->pdo->inTransaction()) {
@@ -205,7 +184,9 @@ final class ClientManagementController extends BaseController
                     'error',
                     'Cette adresse e-mail est déjà associée à un compte.',
                     '/admin/clients/nouveau',
-                    $this->oldInput($values)
+                    $this->oldInput($values),
+                    false,
+                    ['email' => 'Cette adresse e-mail est déjà utilisée.']
                 );
                 return;
             }
@@ -237,7 +218,7 @@ final class ClientManagementController extends BaseController
         }
 
         if ($clientId === null || $this->userModel->findClient((string) $clientId) === null) {
-            $this->finishAction('error', 'Ce client n\u2019existe plus.', '/admin/clients');
+            $this->finishAction('error', 'Ce client n’existe plus.', '/admin/clients');
             return;
         }
 
@@ -257,7 +238,8 @@ final class ClientManagementController extends BaseController
                 $sql .= ', mot_de_passe = :mot_de_passe';
                 $parameters['mot_de_passe'] = password_hash($values['mot_de_passe'], PASSWORD_DEFAULT);
             }
-            $sql .= ' WHERE id = :id AND `role` = \'client\'';
+            $sql .= ', date_modification = CURRENT_TIMESTAMP
+                     WHERE id = :id AND role IN (\'client\', \'utilisateur\') AND deleted_at IS NULL';
             $update = $this->pdo->prepare($sql);
             $update->execute($parameters);
             $this->pdo->commit();
@@ -270,7 +252,9 @@ final class ClientManagementController extends BaseController
                     'error',
                     'Cette adresse e-mail est déjà associée à un autre compte.',
                     $returnTo,
-                    $this->oldInput($values, $clientId)
+                    $this->oldInput($values, $clientId),
+                    false,
+                    ['email' => 'Cette adresse e-mail est déjà utilisée.']
                 );
                 return;
             }
@@ -299,7 +283,28 @@ final class ClientManagementController extends BaseController
             return;
         }
         if ($this->userModel->findClient((string) $clientId) === null) {
-            $this->finishAction('error', 'Ce client n\u2019existe plus.', '/admin/clients');
+            $this->finishAction('error', 'Ce client n’existe plus.', '/admin/clients');
+            return;
+        }
+
+        $archive = $this->pdo->prepare(
+            'UPDATE utilisateurs
+             SET deleted_at = CURRENT_TIMESTAMP, date_modification = CURRENT_TIMESTAMP
+             WHERE id = :id AND role IN (\'client\', \'utilisateur\') AND deleted_at IS NULL'
+        );
+        $archive->execute(['id' => $clientId]);
+        $this->finishAction('success', 'Le compte client a été archivé.', '/admin/clients', [], true);
+    }
+
+    public function hardDelete(): void
+    {
+        $clientId = $this->postPositiveInteger('client_id');
+        $returnTo = $clientId === null ? '/admin/clients' : '/admin/clients/' . $clientId;
+        if (!$this->requireAdmin($returnTo) || !$this->requireCsrf($returnTo)) {
+            return;
+        }
+        if ($clientId === null || $this->postString('confirmer') !== 'oui') {
+            $this->finishAction('error', 'Confirmez la suppression définitive.', $returnTo);
             return;
         }
 
@@ -307,65 +312,30 @@ final class ClientManagementController extends BaseController
             'SELECT COUNT(*) FROM commandes WHERE utilisateur_id = :id'
         );
         $orders->execute(['id' => $clientId]);
-        $hasDatabaseOrders = (int) $orders->fetchColumn() > 0;
-        $hasJsonOrders = false;
-        foreach (JsonStore::readList($this->config['paths']['orders']) as $order) {
-            if ((string) ($order['client_id'] ?? '') === (string) $clientId) {
-                $hasJsonOrders = true;
-                break;
-            }
-        }
-        if ($hasDatabaseOrders || $hasJsonOrders) {
+        if ((int) $orders->fetchColumn() > 0) {
             $this->finishAction(
                 'error',
-                'Ce compte conserve un historique de commandes et ne peut pas être supprimé.',
+                'La suppression définitive est impossible : ce compte possède un historique de commandes.',
                 $returnTo
             );
             return;
         }
 
-        $this->pdo->beginTransaction();
-        try {
-            $deleteClient = $this->pdo->prepare(
-                'DELETE FROM clients WHERE utilisateur_id = :id'
-            );
-            $deleteClient->execute(['id' => $clientId]);
-            $deleteUser = $this->pdo->prepare(
-                'DELETE FROM utilisateurs WHERE id = :id AND `role` = \'client\''
-            );
-            $deleteUser->execute(['id' => $clientId]);
-            $this->pdo->commit();
-        } catch (\PDOException $exception) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $exception;
-        }
-
-        $this->finishAction('success', 'Le compte client a été supprimé.', '/admin/clients', [], true);
-    }
-
-    /**
-     * @return array<string, mixed>|null
-     */
-    private function findClient(string $id): ?array
-    {
-        $validId = filter_var($id, FILTER_VALIDATE_INT);
-        if ($validId === false || $validId < 1) {
-            return null;
-        }
-
-        $statement = $this->pdo->prepare(
-            'SELECT u.id, u.nom, u.email, u.telephone, u.adresse_livraison, u.date_creation
-             FROM utilisateurs AS u
-             INNER JOIN clients AS c ON c.utilisateur_id = u.id
-             WHERE u.id = :id AND u.`role` = \'client\'
-             LIMIT 1'
+        $delete = $this->pdo->prepare(
+            'DELETE FROM utilisateurs
+             WHERE id = :id AND role IN (\'client\', \'utilisateur\') AND deleted_at IS NOT NULL'
         );
-        $statement->execute(['id' => $validId]);
-        $client = $statement->fetch();
+        $delete->execute(['id' => $clientId]);
+        if ($delete->rowCount() === 0) {
+            $this->finishAction(
+                'error',
+                'Archivez d’abord le compte avant sa suppression définitive.',
+                $returnTo
+            );
+            return;
+        }
 
-        return $client === false ? null : $client;
+        $this->finishAction('success', 'Le compte client a été supprimé définitivement.', '/admin/clients', [], true);
     }
 
     /**
@@ -385,21 +355,30 @@ final class ClientManagementController extends BaseController
             : ($values['mot_de_passe'] !== ''
                 && (strlen($values['mot_de_passe']) < 8 || strlen($values['mot_de_passe']) > 72));
 
-        if (
-            $values['nom'] === ''
-            || strlen($values['nom']) > 120
-            || filter_var($values['email'], FILTER_VALIDATE_EMAIL) === false
-            || strlen($values['email']) > 180
-            || strlen($values['telephone']) > 40
-            || $values['adresse'] === ''
-            || strlen($values['adresse']) > 65535
-            || $passwordInvalid
-        ) {
+        $fieldErrors = [];
+        if ($values['nom'] === '' || strlen($values['nom']) > 120) {
+            $fieldErrors['nom'] = 'Saisissez un nom de 1 à 120 caractères.';
+        }
+        if (filter_var($values['email'], FILTER_VALIDATE_EMAIL) === false || strlen($values['email']) > 180) {
+            $fieldErrors['email'] = 'Saisissez une adresse e-mail valide.';
+        }
+        if (strlen($values['telephone']) > 40) {
+            $fieldErrors['telephone'] = 'Le contact ne peut pas dépasser 40 caractères.';
+        }
+        if ($values['adresse'] === '' || strlen($values['adresse']) > 65535) {
+            $fieldErrors['adresse'] = 'Saisissez une adresse de livraison valide.';
+        }
+        if ($passwordInvalid) {
+            $fieldErrors['mot_de_passe'] = 'Le mot de passe doit contenir 8 à 72 octets.';
+        }
+        if ($fieldErrors !== []) {
             $this->finishAction(
                 'error',
-                'Vérifiez le nom, l\u2019adresse e-mail, le contact, l\u2019adresse de livraison et le mot de passe demandé.',
+                'Vérifiez les champs signalés.',
                 $requirePassword ? '/admin/clients/nouveau' : $this->formReturnUrl(),
-                $this->oldInput($values, $this->postPositiveInteger('client_id'))
+                $this->oldInput($values, $this->postPositiveInteger('client_id')),
+                false,
+                $fieldErrors
             );
             return null;
         }
@@ -441,7 +420,8 @@ final class ClientManagementController extends BaseController
         string $message,
         string $redirect,
         array $oldInput = [],
-        bool $refresh = false
+        bool $refresh = false,
+        array $fieldErrors = []
     ): void
     {
         if ($this->wantsJsonResponse()) {
@@ -450,10 +430,11 @@ final class ClientManagementController extends BaseController
                 'type' => $type,
                 'message' => $message,
                 'refreshUrl' => $refresh ? $redirect : null,
+                'errors' => $fieldErrors,
             ]);
         }
 
-        $this->setFlash($type, $message, $oldInput);
+        $this->setFlash($type, $message, $oldInput, $fieldErrors);
         Flight::redirect($redirect, 303);
     }
 

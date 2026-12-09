@@ -19,7 +19,12 @@ abstract class BaseController
     protected function renderPage(string $view, string $title, array $data = []): void
     {
         $csrfToken = $this->csrfToken();
-        $contentData = $data + ['csrfToken' => $csrfToken];
+        $flash = $this->consumeFlash();
+        $contentData = $data + [
+            'csrfToken' => $csrfToken,
+            'fieldErrors' => $flash['fieldErrors'] ?? [],
+        ];
+        $oldInput = is_array($data['oldInput'] ?? null) ? $data['oldInput'] : [];
 
         Flight::render('layout', [
             'title' => $title,
@@ -28,7 +33,11 @@ abstract class BaseController
             'client' => $_SESSION['client'] ?? null,
             'cartCount' => $this->cartCount(),
             'csrfToken' => $csrfToken,
-            'flash' => $this->consumeFlash(),
+            'flash' => $flash,
+            'fieldErrorForm' => is_string($oldInput['form'] ?? null) ? $oldInput['form'] : '',
+            'fieldErrorId' => is_scalar($oldInput['produit_id'] ?? null)
+                ? (string) $oldInput['produit_id']
+                : '',
         ]);
     }
 
@@ -75,7 +84,7 @@ abstract class BaseController
         if (
             is_array($client)
             && isset($client['id'], $client['email'])
-            && ($client['role'] ?? null) === 'client'
+            && in_array($client['role'] ?? null, ['client', 'utilisateur'], true)
         ) {
             return true;
         }
@@ -124,7 +133,7 @@ abstract class BaseController
      */
     protected function requireOrderStaff(string $returnTo): bool
     {
-        return $this->requireRoles(['utilisateur', 'gestionnaire', 'admin'], $returnTo);
+        return $this->requireRoles(['gestionnaire', 'admin'], $returnTo);
     }
 
     /**
@@ -173,8 +182,7 @@ abstract class BaseController
     private function staffHome(mixed $role): string
     {
         return match ($role) {
-            'client' => '/profil',
-            'utilisateur' => '/admin/commandes',
+            'client', 'utilisateur' => '/profil',
             'gestionnaire', 'admin' => '/admin',
             default => '/',
         };
@@ -201,7 +209,7 @@ abstract class BaseController
         $statement = $this->pdo->prepare(
             'SELECT id, nom, email, telephone, adresse_livraison, `role`
              FROM utilisateurs
-             WHERE id = :id
+             WHERE id = :id AND deleted_at IS NULL
              LIMIT 1'
         );
         $statement->execute(['id' => $userId]);
@@ -226,16 +234,25 @@ abstract class BaseController
     /**
      * @param array<string, string> $oldInput
      */
-    protected function setFlash(string $type, string $message, array $oldInput = []): void
+    protected function setFlash(
+        string $type,
+        string $message,
+        array $oldInput = [],
+        array $fieldErrors = []
+    ): void
     {
-        $_SESSION['flash'] = ['type' => $type, 'message' => $message];
+        $_SESSION['flash'] = [
+            'type' => $type,
+            'message' => $message,
+            'fieldErrors' => $fieldErrors,
+        ];
         if ($oldInput !== []) {
             $_SESSION['old_input'] = $oldInput;
         }
     }
 
     /**
-     * @return array{type: string, message: string}|null
+     * @return array{type: string, message: string, fieldErrors?: array<string, string>}|null
      */
     private function consumeFlash(): ?array
     {
@@ -328,7 +345,7 @@ abstract class BaseController
     }
 
     /**
-     * @param array{ok: bool, type: string, message: string, refresh?: bool, refreshUrl?: string|null} $payload
+     * @param array{ok: bool, type: string, message: string, refresh?: bool, refreshUrl?: string|null, errors?: array<string, string>} $payload
      */
     protected function sendJsonResponse(int $status, array $payload): never
     {

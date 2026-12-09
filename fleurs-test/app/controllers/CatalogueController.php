@@ -17,21 +17,19 @@ final class CatalogueController extends BaseController
         $search = $this->queryString('q');
         $requestedType = $this->queryString('type');
         $type = in_array($requestedType, ['bouquet', 'fleur'], true) ? $requestedType : '';
-
-        $products = array_values(array_filter(
-            $this->productModel->loadActive(),
-            static function (array $product) use ($search, $type): bool {
-                $matchesSearch = $search === '' || stripos($product['nom'], $search) !== false;
-                $matchesType = $type === '' || $product['type'] === $type;
-
-                return $matchesSearch && $matchesType;
-            }
-        ));
+        $sort = $this->queryString('tri');
+        if (!in_array($sort, ['nom', 'prix'], true)) {
+            $sort = 'nom';
+        }
+        $direction = strtolower($this->queryString('sens')) === 'desc' ? 'desc' : 'asc';
+        $products = $this->productModel->search($search, $type, $sort, $direction);
 
         $this->renderPage('catalogue', 'Catalogue', [
             'produits' => $products,
             'search' => $search,
             'type' => $type,
+            'sort' => $sort,
+            'direction' => $direction,
         ]);
     }
 

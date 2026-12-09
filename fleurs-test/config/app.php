@@ -12,11 +12,7 @@ return [
         'controllers' => $root . $separator . 'app' . $separator . 'controllers',
         'services' => $root . $separator . 'app' . $separator . 'services',
         'views' => $root . $separator . 'app' . $separator . 'views',
-        'data' => $root . $separator . 'data',
         'public' => $root . $separator . 'public',
         'product_uploads' => $root . $separator . 'public' . $separator . 'uploads' . $separator . 'produits',
-        'products' => $root . $separator . 'data' . $separator . 'produits.json',
-        'accounts' => $root . $separator . 'data' . $separator . 'comptes.json',
-        'orders' => $root . $separator . 'data' . $separator . 'commandes.json',
     ],
 ];

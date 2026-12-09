@@ -11,7 +11,7 @@
 </section>
 
 <div class="admin-list-toolbar">
-    <form action="/admin/clients" method="get" class="filter-form admin-filter">
+    <form action="/admin/clients" method="get" class="filter-form admin-filter" data-live-filter>
         <label>
             <span>Rechercher un nom, e-mail ou téléphone</span>
             <input type="search" name="q" value="<?= htmlspecialchars($search, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" placeholder="Ex. client@exemple.fr">
@@ -86,4 +86,20 @@
             <?php endif; ?>
         </nav>
     <?php endif; ?>
+<?php endif; ?>
+
+<?php if ($isAdmin && $archivedClients !== []): ?>
+    <section class="admin-section">
+        <h2>Comptes archivés</h2>
+        <p>Les comptes ayant des commandes ne peuvent pas être supprimés définitivement afin de préserver l’historique.</p>
+        <?php foreach ($archivedClients as $archivedClient): ?>
+            <form action="/admin/clients/supprimer-definitivement" method="post" class="admin-delete-form" data-ajax-form data-confirm="Supprimer définitivement ce compte client ?">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
+                <input type="hidden" name="client_id" value="<?= (int) $archivedClient['id'] ?>">
+                <span><?= htmlspecialchars($archivedClient['nom'] . ' — ' . $archivedClient['email'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span>
+                <label class="confirm-label"><input type="checkbox" name="confirmer" value="oui" required> Je confirme</label>
+                <button type="submit" class="text-button text-danger">Supprimer définitivement</button>
+            </form>
+        <?php endforeach; ?>
+    </section>
 <?php endif; ?>

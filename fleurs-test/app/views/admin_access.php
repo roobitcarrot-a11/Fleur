@@ -20,7 +20,6 @@
         <input id="staff-email" type="email" name="email" maxlength="180" value="<?= htmlspecialchars($oldInput['email'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" required>
         <label for="staff-role">Rôle</label>
         <select id="staff-role" name="role" required>
-            <option value="utilisateur" <?= ($oldInput['role'] ?? '') === 'utilisateur' ? 'selected' : '' ?>>Utilisateur — saisie et suivi des commandes</option>
             <option value="gestionnaire" <?= ($oldInput['role'] ?? '') === 'gestionnaire' ? 'selected' : '' ?>>Gestionnaire — activité, clients et produits</option>
             <option value="admin" <?= ($oldInput['role'] ?? '') === 'admin' ? 'selected' : '' ?>>Administrateur — comptes et attribution des rôles</option>
         </select>
@@ -55,7 +54,6 @@
                                     <input type="hidden" name="utilisateur_id" value="<?= (int) $account['id'] ?>">
                                     <label class="sr-only" for="role-<?= (int) $account['id'] ?>">Nouveau rôle pour <?= htmlspecialchars($account['nom'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></label>
                                     <select id="role-<?= (int) $account['id'] ?>" name="role">
-                                        <option value="utilisateur" <?= $account['role'] === 'utilisateur' ? 'selected' : '' ?>>Utilisateur</option>
                                         <option value="gestionnaire" <?= $account['role'] === 'gestionnaire' ? 'selected' : '' ?>>Gestionnaire</option>
                                         <option value="admin" <?= $account['role'] === 'admin' ? 'selected' : '' ?>>Administrateur</option>
                                     </select>

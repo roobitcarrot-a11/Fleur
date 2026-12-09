@@ -10,7 +10,7 @@
     <p><?= (int) $totalProducts ?> produit(s) actif(s) · Recherchez, filtrez et triez le catalogue.</p>
 </section>
 
-<form action="/admin/produits" method="get" class="filter-form admin-filter admin-product-filter">
+<form action="/admin/produits" method="get" class="filter-form admin-filter admin-product-filter" data-live-filter>
     <label>
         <span>Rechercher un produit</span>
         <input type="search" name="q" value="<?= htmlspecialchars($search, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" placeholder="Ex. roses">
@@ -84,6 +84,7 @@
                     <?php if (!empty($product['image_path'])): ?>
                         <img class="admin-product-image" src="/<?= htmlspecialchars($product['image_path'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" alt="<?= htmlspecialchars($product['nom'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" loading="lazy">
                     <?php endif; ?>
+
                     <div>
                         <h3><?= htmlspecialchars($product['nom'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></h3>
                         <p>
@@ -116,11 +117,11 @@
                     <input id="image-<?= (int) $product['id'] ?>" type="file" name="image" accept="image/jpeg,image/png,image/webp">
                     <button type="submit" class="button-link">Enregistrer le produit et sa promo</button>
                 </form>
-                <form action="/admin/produits/supprimer" method="post" class="admin-delete-form" data-ajax-form data-confirm="Confirmer la suppression de ce produit ?">
+                <form action="/admin/produits/supprimer" method="post" class="admin-delete-form" data-ajax-form data-confirm="Archiver ce produit et le retirer du catalogue ?">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
                     <input type="hidden" name="produit_id" value="<?= (int) $product['id'] ?>">
-                    <label class="confirm-label"><input type="checkbox" name="confirmer" value="oui" required> Je confirme la suppression</label>
-                    <button type="submit" class="text-button text-danger">Supprimer le produit</button>
+                    <label class="confirm-label"><input type="checkbox" name="confirmer" value="oui" required> Je confirme l’archivage</label>
+                    <button type="submit" class="text-button text-danger">Archiver le produit</button>
                 </form>
             </article>
         <?php endforeach; ?>
@@ -136,4 +137,20 @@
             <?php endif; ?>
         </nav>
     <?php endif; ?>
+<?php endif; ?>
+
+<?php if ($isAdmin && $archivedProducts !== []): ?>
+    <section class="admin-section">
+        <h2>Produits archivés</h2>
+        <p>La suppression définitive retire le produit tout en conservant les lignes de commande historiques.</p>
+        <?php foreach ($archivedProducts as $archivedProduct): ?>
+            <form action="/admin/produits/supprimer-definitivement" method="post" class="admin-delete-form" data-ajax-form data-confirm="Supprimer définitivement ce produit ?">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
+                <input type="hidden" name="produit_id" value="<?= (int) $archivedProduct['id'] ?>">
+                <span><?= htmlspecialchars($archivedProduct['nom'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span>
+                <label class="confirm-label"><input type="checkbox" name="confirmer" value="oui" required> Je confirme</label>
+                <button type="submit" class="text-button text-danger">Supprimer définitivement</button>
+            </form>
+        <?php endforeach; ?>
+    </section>
 <?php endif; ?>

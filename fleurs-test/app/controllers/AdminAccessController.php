@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class AdminAccessController extends BaseController
 {
-    private const STAFF_ROLES = ['utilisateur', 'gestionnaire', 'admin'];
+    private const STAFF_ROLES = ['gestionnaire', 'admin'];
 
     public function __construct(array $config, PDO $pdo)
     {
@@ -23,8 +23,9 @@ final class AdminAccessController extends BaseController
         $statement = $this->pdo->query(
             'SELECT id, nom, email, `role`, date_creation
              FROM utilisateurs
-             WHERE `role` IN (\'utilisateur\', \'gestionnaire\', \'admin\')
-             ORDER BY CASE `role` WHEN \'admin\' THEN 1 WHEN \'gestionnaire\' THEN 2 ELSE 3 END, nom, id'
+             WHERE `role` IN (\'gestionnaire\', \'admin\')
+                   AND deleted_at IS NULL
+             ORDER BY CASE `role` WHEN \'admin\' THEN 1 ELSE 2 END, nom, id'
         );
 
         $this->renderPage('admin_access', 'Comptes et rôles', [
@@ -44,20 +45,26 @@ final class AdminAccessController extends BaseController
         $role = $this->postString('role');
         $password = $this->postRawString('mot_de_passe');
 
-        if (
-            $name === ''
-            || strlen($name) > 120
-            || filter_var($email, FILTER_VALIDATE_EMAIL) === false
-            || strlen($email) > 180
-            || !in_array($role, self::STAFF_ROLES, true)
-            || strlen($password) < 8
-            || strlen($password) > 72
-        ) {
+        $fieldErrors = [];
+        if ($name === '' || strlen($name) > 120) {
+            $fieldErrors['nom'] = 'Saisissez un nom de 1 à 120 caractères.';
+        }
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 180) {
+            $fieldErrors['email'] = 'Saisissez une adresse e-mail valide.';
+        }
+        if (!in_array($role, self::STAFF_ROLES, true)) {
+            $fieldErrors['role'] = 'Choisissez un rôle de gestionnaire ou administrateur.';
+        }
+        if (strlen($password) < 8 || strlen($password) > 72) {
+            $fieldErrors['mot_de_passe'] = 'Le mot de passe doit contenir 8 à 72 octets.';
+        }
+        if ($fieldErrors !== []) {
             $this->finishAction(
                 'error',
-                'Vérifiez le nom, l\u2019adresse e-mail, le rôle et le mot de passe (8 à 72 octets).',
+                'Vérifiez les champs signalés.',
                 '/admin/acces',
-                ['nom' => $name, 'email' => $email, 'role' => $role]
+                ['nom' => $name, 'email' => $email, 'role' => $role],
+                $fieldErrors
             );
             return;
         }
@@ -79,7 +86,8 @@ final class AdminAccessController extends BaseController
                     'error',
                     'Cette adresse e-mail est déjà utilisée.',
                     '/admin/acces',
-                    ['nom' => $name, 'email' => $email, 'role' => $role]
+                    ['nom' => $name, 'email' => $email, 'role' => $role],
+                    ['email' => 'Cette adresse e-mail est déjà utilisée.']
                 );
                 return;
             }
@@ -103,7 +111,7 @@ final class AdminAccessController extends BaseController
         }
 
         $currentRole = $this->pdo->prepare(
-            'SELECT `role` FROM utilisateurs WHERE id = :id LIMIT 1'
+            'SELECT `role` FROM utilisateurs WHERE id = :id AND deleted_at IS NULL LIMIT 1'
         );
         $currentRole->execute(['id' => $userId]);
         $previousRole = $currentRole->fetchColumn();
@@ -123,7 +131,8 @@ final class AdminAccessController extends BaseController
 
         if ($previousRole === 'admin' && $role !== 'admin') {
             $otherAdmins = $this->pdo->prepare(
-                'SELECT COUNT(*) FROM utilisateurs WHERE `role` = \'admin\' AND id <> :id'
+                'SELECT COUNT(*) FROM utilisateurs
+                 WHERE `role` = \'admin\' AND id <> :id AND deleted_at IS NULL'
             );
             $otherAdmins->execute(['id' => $userId]);
             if ((int) $otherAdmins->fetchColumn() === 0) {
@@ -133,7 +142,9 @@ final class AdminAccessController extends BaseController
         }
 
         $update = $this->pdo->prepare(
-            'UPDATE utilisateurs SET `role` = :role WHERE id = :id'
+            'UPDATE utilisateurs
+             SET `role` = :role, date_modification = CURRENT_TIMESTAMP
+             WHERE id = :id AND deleted_at IS NULL'
         );
         $update->execute(['role' => $role, 'id' => $userId]);
         $this->finishAction('success', 'Les droits du compte ont été mis à jour.', '/admin/acces');
@@ -152,7 +163,8 @@ final class AdminAccessController extends BaseController
         string $type,
         string $message,
         string $redirect,
-        array $oldInput = []
+        array $oldInput = [],
+        array $fieldErrors = []
     ): void
     {
         if ($this->wantsJsonResponse()) {
@@ -161,10 +173,11 @@ final class AdminAccessController extends BaseController
                 'type' => $type,
                 'message' => $message,
                 'refreshUrl' => $type === 'success' ? $redirect : null,
+                'errors' => $fieldErrors,
             ]);
         }
 
-        $this->setFlash($type, $message, $oldInput);
+        $this->setFlash($type, $message, $oldInput, $fieldErrors);
         Flight::redirect($redirect, 303);
     }
 

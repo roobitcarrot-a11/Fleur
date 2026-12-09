@@ -1,39 +1,40 @@
-# Tiana Petals
+# Fleur
 
-Application de boutique de fleurs développée avec PHP 8.3, Flight et PDO/SQLite.
+Application de boutique de fleurs développée avec PHP 8.3, Flight et PDO SQLite.
 
 ## Installation locale
 
-1. Installer les dépendances Composer avec `composer install`.
-2. Vérifier que l’extension PHP `pdo_sqlite` est activée.
+1. Installer les dépendances depuis `fleurs-test` avec `composer install`.
+2. Vérifier que les extensions PHP `pdo_sqlite` et `pdo` sont activées.
 3. Lancer le serveur de développement : `php -S localhost:8000 -t public`.
 
-Le point d’entrée `public/index.php` charge `config/bootstrap.php` pour initialiser l’application. Les routes sont déclarées dans `config/routes.php`.
+Le point d’entrée `public/index.php` charge `config/bootstrap.php`. Les routes sont déclarées dans `config/routes.php`.
 
-La connexion PDO est centralisée dans `config/database.php`. Au premier lancement, elle crée `petal.db` à la racine du projet, initialise les tables et importe les produits de démonstration présents dans `data/produits.json`. Les mots de passe des comptes sont stockés avec `password_hash()` et vérifiés avec `password_verify()`.
+La connexion PDO SQLite est centralisée dans `config/database.php`. Au premier lancement, elle crée `petal.db`, exécute `database/Schema.sql` et active les clés étrangères. Pour charger les exemples, exécuter ensuite `sqlite3 petal.db ".read database/seed.sql"`. Cette base est destinée au développement local.
+
+Le compte de démonstration administrateur créé par le seed est `admin@fleur.test` avec le mot de passe `FleurDemo2026!`. Changez-le avant tout déploiement.
 
 ## Rôles et autorisations
 
 | Profil | Accès |
 | --- | --- |
 | Visiteur (non connecté) | Catalogue, inscription et connexion |
-| Client | Panier, commande, profil et historique personnels |
-| Utilisateur (équipe) | Saisie, consultation et suivi des commandes |
-| Gestionnaire | Tableau de bord, commandes, produits/promotions et gestion des clients |
-| Administrateur | Droits du gestionnaire et création/attribution des rôles internes |
+| Utilisateur / client | Panier, commandes personnelles, profil et historique propre |
+| Gestionnaire | Tableau de bord, saisie/gestion/annulation des commandes, produits et clients |
+| Administrateur | Droits du gestionnaire, gestion des rôles et suppressions définitives autorisées |
 
 Le rôle visiteur est représenté par une absence de session et n’est pas enregistré en base. Les rôles internes ne peuvent pas être choisis lors d’une inscription publique. Les routes sensibles vérifient le rôle depuis la base à chaque requête ; les changements de droits prennent donc effet dès la requête suivante. Le dernier compte administrateur et le rôle de l’administrateur connecté ne peuvent pas être retirés depuis l’écran des rôles.
 
 ## Données
 
-- `utilisateurs` contient les identifiants, les coordonnées et le rôle.
-- `clients` associe un profil client à un compte utilisateur.
-- `categories` définit les types de produits (`bouquet`, `fleur`), référencés par les produits.
+- `utilisateurs` contient directement les comptes client et équipe, avec leur rôle.
+- `categories` définit les types de produits (`bouquet`, `fleur`), référencés par `produits.categorie_id`.
 - `produits` contient prix, promotion, stock et image.
-- `commandes` relie un client à une commande ; `commande_articles` conserve les lignes et les prix au moment de l’achat.
+- `commandes` est rattachée directement à un utilisateur ; `commande_articles` conserve les noms et prix unitaires au moment de l’achat. Le total est recalculé depuis les lignes.
 - `livreurs` référence les livreurs attribués aux commandes.
+- Les tables métier utilisent `deleted_at` pour l’archivage logique. Les relations d’historique sont conservées ; les suppressions définitives sont réservées à l’administration.
 
-Le script SQL conserve les données existantes et ajoute les rôles, catégories et relations requises. Effectuer une sauvegarde de la base avant toute mise à niveau.
+`Schema.sql` peut être exécuté plusieurs fois. Si vous possédez une ancienne base issue d’un schéma différent, sauvegardez-la puis créez une nouvelle base avec ce schéma avant de charger le seed.
 
 ## Parcours principaux
 

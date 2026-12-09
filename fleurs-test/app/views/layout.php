@@ -24,8 +24,8 @@ $currentPath = is_string($currentPath) ? $currentPath : '/';
         <?php $role = is_array($client) ? ($client['role'] ?? '') : ''; ?>
         <?php $isAdmin = $role === 'admin'; ?>
         <?php $isManager = in_array($role, ['gestionnaire', 'admin'], true); ?>
-        <?php $isOrderStaff = in_array($role, ['utilisateur', 'gestionnaire', 'admin'], true); ?>
-        <?php $isClient = is_array($client) && ($client['role'] ?? '') === 'client'; ?>
+        <?php $isOrderStaff = in_array($role, ['gestionnaire', 'admin'], true); ?>
+        <?php $isClient = is_array($client) && in_array($role, ['client', 'utilisateur'], true); ?>
         <?php $navLabel = $isAdmin ? 'Navigation administrateur' : ($isManager ? 'Navigation gestionnaire' : ($isOrderStaff ? 'Navigation utilisateur' : 'Navigation principale')); ?>
         <nav class="main-nav<?= $isOrderStaff ? ' main-nav-admin' : '' ?>" aria-label="<?= htmlspecialchars($navLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
             <a class="nav-link<?= $currentPath === '/' ? ' is-active' : '' ?>" href="/">Catalogue</a>
@@ -75,7 +75,7 @@ $currentPath = is_string($currentPath) ? $currentPath : '/';
             <?php endif; ?>
             <div class="page-content">
             <?php if (is_array($flash)): ?>
-                <div class="initial-toast" data-initial-toast data-type="<?= htmlspecialchars($flash['type'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" data-message="<?= htmlspecialchars($flash['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" hidden></div>
+                <div class="initial-toast" data-initial-toast data-type="<?= htmlspecialchars($flash['type'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" data-message="<?= htmlspecialchars($flash['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" data-field-errors="<?= htmlspecialchars(json_encode($flash['fieldErrors'] ?? [], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" data-error-form="<?= htmlspecialchars($fieldErrorForm, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" data-error-id="<?= htmlspecialchars($fieldErrorId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" hidden></div>
             <?php endif; ?>
             <?= $content ?>
             </div>

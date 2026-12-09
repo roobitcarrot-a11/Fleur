@@ -4,7 +4,7 @@
     <p>Découvrez nos fleurs à l’unité et nos bouquets, préparés avec soin.</p>
 </section>
 
-<form class="filter-form" action="/" method="get">
+<form class="filter-form" action="/" method="get" data-live-filter>
     <label>
         <span>Rechercher une fleur ou un bouquet</span>
         <input type="search" name="q" value="<?= htmlspecialchars($search, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" placeholder="Ex. roses">
@@ -15,6 +15,20 @@
             <option value="">Tous les produits</option>
             <option value="bouquet" <?= $type === 'bouquet' ? 'selected' : '' ?>>Bouquets</option>
             <option value="fleur" <?= $type === 'fleur' ? 'selected' : '' ?>>Fleurs à l’unité</option>
+        </select>
+    </label>
+    <label>
+        <span>Trier par</span>
+        <select name="tri">
+            <option value="nom" <?= $sort === 'nom' ? 'selected' : '' ?>>Nom</option>
+            <option value="prix" <?= $sort === 'prix' ? 'selected' : '' ?>>Prix</option>
+        </select>
+    </label>
+    <label>
+        <span>Ordre</span>
+        <select name="sens">
+            <option value="asc" <?= $direction === 'asc' ? 'selected' : '' ?>>Croissant</option>
+            <option value="desc" <?= $direction === 'desc' ? 'selected' : '' ?>>Décroissant</option>
         </select>
     </label>
     <button type="submit" class="button-link">Filtrer</button>

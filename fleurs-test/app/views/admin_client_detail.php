@@ -29,11 +29,11 @@
         </dl>
         <div class="admin-actions">
             <a class="button-link" href="/admin/clients/<?= (int) $clientDetail['id'] ?>/modifier">Modifier le client</a>
-            <form action="/admin/clients/supprimer" method="post" class="admin-delete-form" data-ajax-form data-confirm="Confirmer la suppression de ce compte client ?">
+            <form action="/admin/clients/supprimer" method="post" class="admin-delete-form" data-ajax-form data-confirm="Confirmer l’archivage de ce compte client ?">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
                 <input type="hidden" name="client_id" value="<?= (int) $clientDetail['id'] ?>">
-                <label class="confirm-label"><input type="checkbox" name="confirmer" value="oui" required> Je confirme la suppression</label>
-                <button type="submit" class="text-button text-danger">Supprimer le client</button>
+                <label class="confirm-label"><input type="checkbox" name="confirmer" value="oui" required> Je confirme l’archivage</label>
+                <button type="submit" class="text-button text-danger">Archiver le client</button>
             </form>
         </div>
     </section>
