@@ -41,7 +41,7 @@
                 <?php foreach ($produits as $product): ?>
                     <option value="<?= (int) $product['id'] ?>" <?= (string) ($oldInput['produit_id'] ?? '') === (string) $product['id'] ? 'selected' : '' ?> <?= $product['stock'] < 1 ? 'disabled' : '' ?>>
                         <?= htmlspecialchars($product['nom'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>
-                        — <?= number_format((float) $product['prix_final'], 0, ',', ' ') ?> Ariary
+                        — <?= number_format((float) $product['prix_final'], 2, ',', ' ') ?> €
                         (stock : <?= (int) $product['stock'] ?>)
                     </option>
                 <?php endforeach; ?>

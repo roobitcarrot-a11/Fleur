@@ -10,9 +10,11 @@ final class ClientManagementController extends BaseController
     {
         parent::__construct($config, $pdo);
         $this->userModel = new UserModel($pdo);
+        $this->orderModel = new OrderModel($pdo, $config['paths']['orders']);
     }
 
     private UserModel $userModel;
+    private OrderModel $orderModel;
 
     public function index(): void
     {
@@ -24,62 +26,42 @@ final class ClientManagementController extends BaseController
         $page = max(1, (int) ($this->queryString('page') ?: 1));
         $sort = $this->queryString('tri');
         $direction = strtolower($this->queryString('sens')) === 'desc' ? 'desc' : 'asc';
-        $sortColumns = [
-            'nom' => 'u.nom',
-            'email' => 'u.email',
-            'date' => 'u.date_creation',
-            'commandes' => 'nombre_commandes',
-        ];
-        if (!isset($sortColumns[$sort])) {
+        if (!in_array($sort, ['nom', 'email', 'date', 'commandes'], true)) {
             $sort = 'nom';
         }
-
-        $searchSql = $search === ''
-            ? ''
-            : ' AND (u.nom LIKE :nom OR u.email LIKE :email OR u.telephone LIKE :telephone)';
-        $countStatement = $this->pdo->prepare(
-            'SELECT COUNT(*)
-             FROM utilisateurs AS u
-             INNER JOIN clients AS c ON c.utilisateur_id = u.id
-             WHERE u.`role` = \'client\'' . $searchSql
-        );
-        $this->bindSearch($countStatement, $search);
-        $countStatement->execute();
-        $totalClients = (int) $countStatement->fetchColumn();
-        $totalPages = max(1, (int) ceil($totalClients / self::PAGE_SIZE));
-        $page = min($page, $totalPages);
-        $offset = ($page - 1) * self::PAGE_SIZE;
-
-        $clientsStatement = $this->pdo->prepare(
-            'SELECT u.id, u.nom, u.email, u.telephone, u.adresse_livraison,
-                    u.date_creation, COUNT(co.id) AS nombre_commandes
-             FROM utilisateurs AS u
-             INNER JOIN clients AS c ON c.utilisateur_id = u.id
-             LEFT JOIN commandes AS co ON co.utilisateur_id = u.id
-             WHERE u.`role` = \'client\'' . $searchSql . '
-             GROUP BY u.id, u.nom, u.email, u.telephone, u.adresse_livraison, u.date_creation
-             ORDER BY ' . $sortColumns[$sort] . ' ' . strtoupper($direction) . ', u.id DESC
-             LIMIT :limit OFFSET :offset'
-        );
-        $this->bindSearch($clientsStatement, $search);
-        $clientsStatement->bindValue(':limit', self::PAGE_SIZE, PDO::PARAM_INT);
-        $clientsStatement->bindValue(':offset', $offset, PDO::PARAM_INT);
-        $clientsStatement->execute();
-        $clients = $clientsStatement->fetchAll(\PDO::FETCH_ASSOC);
-
-        // Add order counts from JSON store
+        $clients = $this->userModel->getClients('client');
         $orderCounts = [];
-        foreach (JsonStore::readList($this->config['paths']['orders']) as $order) {
-            $orderClientId = filter_var($order['client_id'] ?? null, FILTER_VALIDATE_INT);
-            if ($orderClientId !== false && $orderClientId !== null) {
-                $orderCounts[$orderClientId] = ($orderCounts[$orderClientId] ?? 0) + 1;
-            }
+        foreach ($this->orderModel->loadOrders() as $order) {
+            $orderClientId = (int) ($order['client_id'] ?? 0);
+            $orderCounts[$orderClientId] = ($orderCounts[$orderClientId] ?? 0) + 1;
         }
+        $clients = array_values(array_filter($clients, static function (array $customer) use ($search): bool {
+            if ($search === '') {
+                return true;
+            }
+            foreach (['nom', 'email', 'telephone'] as $field) {
+                if (stripos((string) ($customer[$field] ?? ''), $search) !== false) {
+                    return true;
+                }
+            }
+            return false;
+        }));
         foreach ($clients as &$customer) {
-            $customer['nombre_commandes'] = (int) $customer['nombre_commandes']
-                + ($orderCounts[(int) $customer['id']] ?? 0);
+            $customer['nombre_commandes'] = $orderCounts[(int) $customer['id']] ?? 0;
         }
         unset($customer);
+        $totalClients = count($clients);
+        $totalPages = max(1, (int) ceil($totalClients / self::PAGE_SIZE));
+        $page = min($page, $totalPages);
+        $sortField = $sort === 'commandes' ? 'nombre_commandes' : ($sort === 'date' ? 'date_creation' : $sort);
+        usort($clients, static function (array $left, array $right) use ($sortField, $direction): int {
+            $comparison = $left[$sortField] <=> $right[$sortField];
+            if ($comparison === 0) {
+                $comparison = $right['id'] <=> $left['id'];
+            }
+            return $direction === 'desc' ? -$comparison : $comparison;
+        });
+        $clients = array_slice($clients, ($page - 1) * self::PAGE_SIZE, self::PAGE_SIZE);
 
         $this->renderPage('admin_clients', 'Gestion des clients', [
             'clients' => $clients,
@@ -119,21 +101,10 @@ final class ClientManagementController extends BaseController
         // Load orders for this client from JSON store
         $orders = [];
         if ($client !== null) {
-            $databaseOrders = $this->pdo->prepare(
-                'SELECT `reference` AS id, montant_total AS total, statut,
-                        paiement_mode AS mode_paiement, date_creation AS created_at
-                 FROM commandes
-                 WHERE utilisateur_id = :id
-                 ORDER BY date_creation DESC'
-            );
-            $databaseOrders->execute(['id' => (int) $client['id']]);
-            $orders = $databaseOrders->fetchAll();
-
-            foreach (JsonStore::readList($this->config['paths']['orders']) as $order) {
-                if ((string) ($order['client_id'] ?? '') === (string) $client['id']) {
-                    $orders[] = $order;
-                }
-            }
+            $orders = array_values(array_filter(
+                $this->orderModel->loadOrders(),
+                static fn (array $order): bool => (int) ($order['client_id'] ?? 0) === (int) $client['id']
+            ));
             usort(
                 $orders,
                 static fn (array $left, array $right): int =>
@@ -177,29 +148,11 @@ final class ClientManagementController extends BaseController
         }
 
         try {
-            $this->pdo->beginTransaction();
-            $insertUser = $this->pdo->prepare(
-                'INSERT INTO utilisateurs
-                    (nom, email, telephone, adresse_livraison, mot_de_passe, `role`)
-                 VALUES (:nom, :email, :telephone, :adresse, :mot_de_passe, \'client\')'
+            $this->userModel->create(
+                $values['nom'], $values['email'], $values['telephone'], $values['adresse'],
+                password_hash($values['mot_de_passe'], PASSWORD_DEFAULT)
             );
-            $insertUser->execute([
-                'nom' => $values['nom'],
-                'email' => $values['email'],
-                'telephone' => $values['telephone'],
-                'adresse' => $values['adresse'],
-                'mot_de_passe' => password_hash($values['mot_de_passe'], PASSWORD_DEFAULT),
-            ]);
-            $clientId = (int) $this->pdo->lastInsertId();
-            $insertClient = $this->pdo->prepare(
-                'INSERT INTO clients (utilisateur_id) VALUES (:id)'
-            );
-            $insertClient->execute(['id' => $clientId]);
-            $this->pdo->commit();
         } catch (\PDOException $exception) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
             if ($this->isDuplicateEmail($exception)) {
                 $this->finishAction(
                     'error',
@@ -242,29 +195,14 @@ final class ClientManagementController extends BaseController
         }
 
         try {
-            $this->pdo->beginTransaction();
-            $sql = 'UPDATE utilisateurs
-                    SET nom = :nom, email = :email, telephone = :telephone,
-                        adresse_livraison = :adresse';
-            $parameters = [
-                'nom' => $values['nom'],
-                'email' => $values['email'],
-                'telephone' => $values['telephone'],
-                'adresse' => $values['adresse'],
-                'id' => $clientId,
-            ];
-            if ($values['mot_de_passe'] !== '') {
-                $sql .= ', mot_de_passe = :mot_de_passe';
-                $parameters['mot_de_passe'] = password_hash($values['mot_de_passe'], PASSWORD_DEFAULT);
-            }
-            $sql .= ' WHERE id = :id AND `role` = \'client\'';
-            $update = $this->pdo->prepare($sql);
-            $update->execute($parameters);
-            $this->pdo->commit();
+            $passwordHash = $values['mot_de_passe'] === ''
+                ? null
+                : password_hash($values['mot_de_passe'], PASSWORD_DEFAULT);
+            $this->userModel->updateClient(
+                $clientId, $values['nom'], $values['email'], $values['telephone'],
+                $values['adresse'], $passwordHash
+            );
         } catch (\PDOException $exception) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
             if ($this->isDuplicateEmail($exception)) {
                 $this->finishAction(
                     'error',
@@ -303,11 +241,7 @@ final class ClientManagementController extends BaseController
             return;
         }
 
-        $orders = $this->pdo->prepare(
-            'SELECT COUNT(*) FROM commandes WHERE utilisateur_id = :id'
-        );
-        $orders->execute(['id' => $clientId]);
-        $hasDatabaseOrders = (int) $orders->fetchColumn() > 0;
+        $hasDatabaseOrders = $this->userModel->hasOrders($clientId);
         $hasJsonOrders = false;
         foreach (JsonStore::readList($this->config['paths']['orders']) as $order) {
             if ((string) ($order['client_id'] ?? '') === (string) $clientId) {
@@ -324,21 +258,9 @@ final class ClientManagementController extends BaseController
             return;
         }
 
-        $this->pdo->beginTransaction();
         try {
-            $deleteClient = $this->pdo->prepare(
-                'DELETE FROM clients WHERE utilisateur_id = :id'
-            );
-            $deleteClient->execute(['id' => $clientId]);
-            $deleteUser = $this->pdo->prepare(
-                'DELETE FROM utilisateurs WHERE id = :id AND `role` = \'client\''
-            );
-            $deleteUser->execute(['id' => $clientId]);
-            $this->pdo->commit();
+            $this->userModel->deleteClient($clientId);
         } catch (\PDOException $exception) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
             throw $exception;
         }
 
@@ -355,17 +277,7 @@ final class ClientManagementController extends BaseController
             return null;
         }
 
-        $statement = $this->pdo->prepare(
-            'SELECT u.id, u.nom, u.email, u.telephone, u.adresse_livraison, u.date_creation
-             FROM utilisateurs AS u
-             INNER JOIN clients AS c ON c.utilisateur_id = u.id
-             WHERE u.id = :id AND u.`role` = \'client\'
-             LIMIT 1'
-        );
-        $statement->execute(['id' => $validId]);
-        $client = $statement->fetch();
-
-        return $client === false ? null : $client;
+        return $this->userModel->findClient((int) $validId);
     }
 
     /**

@@ -9,14 +9,16 @@ class UserModel
     public function findByEmail(string $email): ?array
     {
         $statement = $this->pdo->prepare(
-            'SELECT u.id, u.nom, u.email, u.telephone, u.adresse_livraison,
-                    u.mot_de_passe, u.`role`, c.utilisateur_id AS client_id
-             FROM utilisateurs AS u
-             LEFT JOIN clients AS c ON c.utilisateur_id = u.id
-             WHERE u.email = :email
+            'SELECT u.id_utilisateur AS id, u.nom, u.email, u.telephone,
+                    u.adresse_livraison, u.mot_de_passe, LOWER(r.code) AS role,
+                    c.id_client AS client_id
+             FROM utilisateur AS u
+             INNER JOIN role AS r ON r.id_role = u.id_role
+             LEFT JOIN client AS c ON c.id_utilisateur = u.id_utilisateur
+             WHERE LOWER(u.email) = LOWER(:email)
              LIMIT 1'
         );
-        $statement->execute(['email' => $email]);
+        $statement->execute(['email' => trim($email)]);
         $user = $statement->fetch();
 
         return $user === false ? null : $this->hydrateUser($user);
@@ -25,11 +27,13 @@ class UserModel
     public function findById(int $id): ?array
     {
         $statement = $this->pdo->prepare(
-            'SELECT u.id, u.nom, u.email, u.telephone, u.adresse_livraison,
-                    u.mot_de_passe, u.`role`, c.utilisateur_id AS client_id
-             FROM utilisateurs AS u
-             LEFT JOIN clients AS c ON c.utilisateur_id = u.id
-             WHERE u.id = :id
+            'SELECT u.id_utilisateur AS id, u.nom, u.email, u.telephone,
+                    u.adresse_livraison, u.mot_de_passe, LOWER(r.code) AS role,
+                    c.id_client AS client_id
+             FROM utilisateur AS u
+             INNER JOIN role AS r ON r.id_role = u.id_role
+             LEFT JOIN client AS c ON c.id_utilisateur = u.id_utilisateur
+             WHERE u.id_utilisateur = :id
              LIMIT 1'
         );
         $statement->execute(['id' => $id]);
@@ -42,37 +46,47 @@ class UserModel
     {
         $this->pdo->beginTransaction();
 
-        $userStatement = $this->pdo->prepare(
-            'INSERT INTO utilisateurs (nom, email, telephone, adresse_livraison, mot_de_passe, `role`)
-             VALUES (:nom, :email, :telephone, :adresse, :mot_de_passe, \'client\')'
-        );
-        $userStatement->execute([
-            'nom' => $name,
-            'email' => $email,
-            'telephone' => $phone ?? '',
-            'adresse' => $address ?? '',
-            'mot_de_passe' => $passwordHash,
-        ]);
+        try {
+            $userStatement = $this->pdo->prepare(
+                'INSERT INTO utilisateur
+                    (id_role, nom, email, telephone, adresse_livraison, mot_de_passe)
+                 VALUES (
+                    (SELECT id_role FROM role WHERE code = \'CLIENT\'),
+                    :nom, :email, :telephone, :adresse, :mot_de_passe
+                 )'
+            );
+            $userStatement->execute([
+                'nom' => $name,
+                'email' => $email,
+                'telephone' => $phone ?? '',
+                'adresse' => $address ?? '',
+                'mot_de_passe' => $passwordHash,
+            ]);
 
-        $userId = (int) $this->pdo->lastInsertId();
+            $userId = (int) $this->pdo->lastInsertId();
+            $clientStatement = $this->pdo->prepare(
+                'INSERT INTO client (id_utilisateur) VALUES (:id_utilisateur)'
+            );
+            $clientStatement->execute(['id_utilisateur' => $userId]);
+            $this->pdo->commit();
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
 
-        $clientStatement = $this->pdo->prepare(
-            'INSERT INTO clients (utilisateur_id) VALUES (:utilisateur_id)'
-        );
-        $clientStatement->execute(['utilisateur_id' => $userId]);
-
-        $this->pdo->commit();
-
-        return $this->findById($userId);
+        return $this->findById($userId) ?? throw new RuntimeException('Le compte créé est introuvable.');
     }
 
     public function updateProfile(int $userId, string $name, string $phone, string $address): bool
     {
         $statement = $this->pdo->prepare(
-            'UPDATE utilisateurs
+            'UPDATE utilisateur
              SET nom = :nom, telephone = :telephone, adresse_livraison = :adresse
-             WHERE id = :id'
+             WHERE id_utilisateur = :id'
         );
+
         return $statement->execute([
             'nom' => $name,
             'telephone' => $phone,
@@ -81,31 +95,62 @@ class UserModel
         ]);
     }
 
+    public function updateClient(int $userId, string $name, string $email, string $phone, string $address, ?string $passwordHash = null): bool
+    {
+        $sql = 'UPDATE utilisateur
+                SET nom = :nom, email = :email, telephone = :telephone,
+                    adresse_livraison = :adresse';
+        $parameters = [
+            'nom' => $name, 'email' => $email, 'telephone' => $phone,
+            'adresse' => $address, 'id' => $userId,
+        ];
+        if ($passwordHash !== null) {
+            $sql .= ', mot_de_passe = :mot_de_passe';
+            $parameters['mot_de_passe'] = $passwordHash;
+        }
+        $sql .= ' WHERE id_utilisateur = :id
+                  AND id_role = (SELECT id_role FROM role WHERE code = \'CLIENT\')
+                  AND EXISTS (SELECT 1 FROM client WHERE id_utilisateur = :id)';
+        return $this->pdo->prepare($sql)->execute($parameters);
+    }
+
+    public function deleteClient(int $userId): bool
+    {
+        $statement = $this->pdo->prepare(
+            'DELETE FROM utilisateur
+             WHERE id_utilisateur = :id
+               AND id_role = (SELECT id_role FROM role WHERE code = \'CLIENT\')
+               AND EXISTS (SELECT 1 FROM client WHERE id_utilisateur = :id)'
+        );
+        return $statement->execute(['id' => $userId]);
+    }
+
     public function updatePassword(int $userId, string $newPasswordHash): bool
     {
         $statement = $this->pdo->prepare(
-            'UPDATE utilisateurs SET mot_de_passe = :mot_de_passe WHERE id = :id'
+            'UPDATE utilisateur SET mot_de_passe = :mot_de_passe WHERE id_utilisateur = :id'
         );
-        return $statement->execute([
-            'mot_de_passe' => $newPasswordHash,
-            'id' => $userId,
-        ]);
+
+        return $statement->execute(['mot_de_passe' => $newPasswordHash, 'id' => $userId]);
     }
 
     public function getClients($roleFilter = null): array
     {
-        $where = $roleFilter !== null ? 'WHERE u.`role` = \'' . $roleFilter . '\'' : '';
+        $sql = 'SELECT u.id_utilisateur AS id, u.nom, u.email, u.telephone,
+                       u.adresse_livraison, u.date_creation
+                FROM utilisateur AS u
+                INNER JOIN client AS c ON c.id_utilisateur = u.id_utilisateur';
+        $parameters = [];
+        if ($roleFilter !== null) {
+            $sql .= ' INNER JOIN role AS r ON r.id_role = u.id_role WHERE LOWER(r.code) = :role';
+            $parameters['role'] = strtolower((string) $roleFilter);
+        }
+        $sql .= ' ORDER BY u.nom, u.id_utilisateur';
 
-        $statement = $this->pdo->prepare(
-            'SELECT u.id, u.nom, u.email, u.telephone, u.adresse_livraison, u.date_creation
-             FROM utilisateurs AS u
-             INNER JOIN clients AS c ON c.utilisateur_id = u.id
-             ' . $where . '
-             ORDER BY u.nom, u.id'
-        );
-        $statement->execute();
+        $statement = $this->pdo->prepare($sql);
+        $statement->execute($parameters);
 
-        return $statement->fetchAll(\PDO::FETCH_ASSOC);
+        return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
 
     public function findClient($id): ?array
@@ -116,10 +161,12 @@ class UserModel
         }
 
         $statement = $this->pdo->prepare(
-            'SELECT u.id, u.nom, u.email, u.telephone, u.adresse_livraison, u.date_creation
-             FROM utilisateurs AS u
-             INNER JOIN clients AS c ON c.utilisateur_id = u.id
-             WHERE u.id = :id AND u.`role` = \'client\'
+            'SELECT u.id_utilisateur AS id, u.nom, u.email, u.telephone,
+                    u.adresse_livraison, u.date_creation
+             FROM utilisateur AS u
+             INNER JOIN client AS c ON c.id_utilisateur = u.id_utilisateur
+             INNER JOIN role AS r ON r.id_role = u.id_role
+             WHERE u.id_utilisateur = :id AND r.code = \'CLIENT\'
              LIMIT 1'
         );
         $statement->execute(['id' => $validId]);
@@ -132,11 +179,12 @@ class UserModel
     {
         $statement = $this->pdo->prepare(
             'SELECT COUNT(*)
-             FROM utilisateurs AS u
-             INNER JOIN clients AS c ON c.utilisateur_id = u.id
-             WHERE u.`role` = :role'
+             FROM utilisateur AS u
+             INNER JOIN client AS c ON c.id_utilisateur = u.id_utilisateur
+             INNER JOIN role AS r ON r.id_role = u.id_role
+             WHERE LOWER(r.code) = :role'
         );
-        $statement->execute(['role' => $roleFilter]);
+        $statement->execute(['role' => strtolower((string) $roleFilter)]);
 
         return (int) $statement->fetchColumn();
     }
@@ -144,7 +192,10 @@ class UserModel
     public function hasOrders($userId): bool
     {
         $statement = $this->pdo->prepare(
-            'SELECT COUNT(*) FROM commandes WHERE utilisateur_id = :id'
+            'SELECT COUNT(*)
+             FROM commande AS co
+             INNER JOIN client AS c ON c.id_client = co.id_client
+             WHERE c.id_utilisateur = :id'
         );
         $statement->execute(['id' => $userId]);
 
@@ -160,7 +211,7 @@ class UserModel
             'telephone' => (string) $data['telephone'],
             'adresse_livraison' => (string) $data['adresse_livraison'],
             'mot_de_passe' => (string) ($data['mot_de_passe'] ?? ''),
-            'role' => (string) $data['role'],
+            'role' => strtolower((string) $data['role']),
             'client_id' => isset($data['client_id']) && $data['client_id'] !== null ? (int) $data['client_id'] : null,
         ];
     }

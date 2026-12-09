@@ -26,7 +26,7 @@
                             <p>Ce produit ne figure plus dans le catalogue. Supprimez-le pour continuer.</p>
                         <?php else: ?>
                             <h2><a href="/produits/<?= (int) $article['produit']['id'] ?>"><?= htmlspecialchars($article['produit']['nom'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></a></h2>
-                            <p><?= $article['prix_unitaire'],' ' ?> Ariary l’unité</p>
+                            <p><?= number_format((float) $article['prix_unitaire'], 2, ',', ' ') ?> € l’unité</p>
                         <?php endif; ?>
                     </div>
                     <?php if ($article['produit'] !== null): ?>
@@ -37,7 +37,7 @@
                             <input id="quantite-<?= (int) $article['produit']['id'] ?>" type="number" name="quantite" min="1" max="99" value="<?= htmlspecialchars(($oldInput['produit_id'] ?? '') === (string) $article['produit']['id'] ? ($oldInput['quantite'] ?? (string) $article['quantite']) : (string) $article['quantite'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" required>
                             <button type="submit" class="text-button">Mettre à jour</button>
                         </form>
-                        <strong class="cart-subtotal"><?= $article['sous_total'],' ' ?> Ariary</strong>
+                        <strong class="cart-subtotal"><?= number_format((float) $article['sous_total'], 2, ',', ' ') ?> €</strong>
                     <?php endif; ?>
                     <form action="/panier/supprimer" method="post" class="remove-form" onsubmit="return confirm('Confirmer la suppression de cet article ?');">
                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
@@ -50,7 +50,7 @@
 
         <aside class="order-summary">
             <h2>Récapitulatif</h2>
-            <p><span>Sous-total</span><strong><?= $total,' ' ?> Ariary</strong></p>
+            <p><span>Sous-total</span><strong><?= number_format((float) $total, 2, ',', ' ') ?> €</strong></p>
             <p class="summary-note">Le prix unitaire tient compte des promotions affichées au catalogue.</p>
             <?php if ($checkoutEnabled): ?>
                 <a class="button-link full-button" href="/commande">Passer à la commande</a>

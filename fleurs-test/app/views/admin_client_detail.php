@@ -59,7 +59,7 @@
                                 <td><?= htmlspecialchars((string) ($order['reference'] ?? $order['id'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
                                 <td><?= $createdAt === false ? 'Date inconnue' : htmlspecialchars(date('d/m/Y H:i', $createdAt), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
                                 <td><span class="status-label">État : <?= htmlspecialchars((string) ($order['statut'] ?? 'inconnu'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span></td>
-                                <td><?= number_format((float) ($order['montant_total'] ?? $order['total'] ?? 0), 0, ',', ' ') ?> Ariary</td>
+                                <td><?= number_format((float) ($order['montant_total'] ?? $order['total'] ?? 0), 2, ',', ' ') ?> €</td>
                                 <td><?= ($order['paiement_mode'] ?? $order['mode_paiement'] ?? '') === 'cash' ? 'Cash' : 'Mobile Money' ?></td>
                             </tr>
                         <?php endforeach; ?>

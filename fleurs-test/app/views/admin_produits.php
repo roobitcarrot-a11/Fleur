@@ -52,7 +52,7 @@
         <option value="bouquet" <?= ($oldInput['form'] ?? '') === 'add' && ($oldInput['type'] ?? '') === 'bouquet' ? 'selected' : '' ?>>Bouquet</option>
         <option value="fleur" <?= ($oldInput['form'] ?? '') === 'add' && ($oldInput['type'] ?? '') === 'fleur' ? 'selected' : '' ?>>Fleur</option>
     </select>
-    <label for="nouveau-prix">Prix normal (Ariary)</label>
+    <label for="nouveau-prix">Prix normal (€)</label>
     <input id="nouveau-prix" type="number" name="prix" min="0.01" step="0.01" value="<?= htmlspecialchars(($oldInput['form'] ?? '') === 'add' ? ($oldInput['prix'] ?? '') : '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" required>
     <label for="nouveau-promo">Promotion (0 à 90 %)</label>
     <input id="nouveau-promo" type="number" name="promo" min="0" max="90" step="1" value="<?= htmlspecialchars(($oldInput['form'] ?? '') === 'add' ? ($oldInput['promo'] ?? '0') : '0', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" required>
@@ -89,7 +89,7 @@
                         <p>
                             <?= htmlspecialchars(ucfirst($product['type']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>
                             · Stock : <?= (int) $product['stock'] ?>
-                            · Prix affiché : <strong><?= number_format((float) $product['prix_final'], 0, ',', ' ') ?> Ariary</strong>
+                            · Prix affiché : <strong><?= number_format((float) $product['prix_final'], 2, ',', ' ') ?> €</strong>
                             <?php if ($product['promo'] > 0): ?><span class="promo-badge">-<?= (int) $product['promo'] ?>%</span><?php endif; ?>
                         </p>
                     </div>
@@ -104,7 +104,7 @@
                         <option value="bouquet" <?= $editedType === 'bouquet' ? 'selected' : '' ?>>Bouquet</option>
                         <option value="fleur" <?= $editedType === 'fleur' ? 'selected' : '' ?>>Fleur</option>
                     </select>
-                    <label for="prix-<?= (int) $product['id'] ?>">Prix normal (Ariary)</label>
+                    <label for="prix-<?= (int) $product['id'] ?>">Prix normal (€)</label>
                     <input id="prix-<?= (int) $product['id'] ?>" type="number" name="prix" min="0.01" step="0.01" value="<?= htmlspecialchars($isEditing ? ($oldInput['prix'] ?? '') : number_format((float) $product['prix'], 2, '.', ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" required>
                     <label for="promo-<?= (int) $product['id'] ?>">Promo (%)</label>
                     <input id="promo-<?= (int) $product['id'] ?>" type="number" name="promo" min="0" max="90" step="1" value="<?= htmlspecialchars($isEditing ? ($oldInput['promo'] ?? '') : (string) $product['promo'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" required>

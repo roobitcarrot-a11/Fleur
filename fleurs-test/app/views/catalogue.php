@@ -48,10 +48,10 @@
             <div class="price-row">
                 <?php if ($produit['promo'] > 0): ?>
                     <span class="promo-badge">-<?= (int) $produit['promo'] ?>%</span>
-                    <span class="price-old"><?=  $produit['prix'], ' ' ?> Ariary</span>
-                    <strong class="price-current"><?= $produit['prix_final'], ' '?> Ariary</strong>
+                    <span class="price-old"><?= number_format((float) $produit['prix'], 2, ',', ' ') ?> €</span>
+                    <strong class="price-current"><?= number_format((float) $produit['prix_final'], 2, ',', ' ') ?> €</strong>
                 <?php else: ?>
-                    <strong class="price-current"><?=$produit['prix'], ' ' ?> Ariary</strong>
+                    <strong class="price-current"><?= number_format((float) $produit['prix'], 2, ',', ' ') ?> €</strong>
                 <?php endif; ?>
             </div>
             <div class="product-card-actions">

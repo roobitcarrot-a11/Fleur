@@ -21,10 +21,12 @@ final class AdminAccessController extends BaseController
         }
 
         $statement = $this->pdo->query(
-            'SELECT id, nom, email, `role`, date_creation
-             FROM utilisateurs
-             WHERE `role` IN (\'utilisateur\', \'gestionnaire\', \'admin\')
-             ORDER BY CASE `role` WHEN \'admin\' THEN 1 WHEN \'gestionnaire\' THEN 2 ELSE 3 END, nom, id'
+            "SELECT u.id_utilisateur AS id, u.nom, u.email, LOWER(r.code) AS role, u.date_creation
+             FROM utilisateur AS u
+             INNER JOIN role AS r ON r.id_role = u.id_role
+             WHERE r.code IN ('UTILISATEUR', 'GESTIONNAIRE', 'ADMIN')
+             ORDER BY CASE r.code WHEN 'ADMIN' THEN 1 WHEN 'GESTIONNAIRE' THEN 2 ELSE 3 END,
+                      u.nom, u.id_utilisateur"
         );
 
         $this->renderPage('admin_access', 'Comptes et rôles', [
@@ -63,15 +65,15 @@ final class AdminAccessController extends BaseController
         }
 
         $insert = $this->pdo->prepare(
-            'INSERT INTO utilisateurs (nom, email, telephone, adresse_livraison, mot_de_passe, `role`)
-             VALUES (:nom, :email, \'\', \'\', :mot_de_passe, :role)'
+            'INSERT INTO utilisateur (id_role, nom, email, telephone, adresse_livraison, mot_de_passe)
+             VALUES ((SELECT id_role FROM role WHERE code = :role), :nom, :email, \'\', \'\', :mot_de_passe)'
         );
         try {
             $insert->execute([
                 'nom' => $name,
                 'email' => $email,
                 'mot_de_passe' => password_hash($password, PASSWORD_DEFAULT),
-                'role' => $role,
+                'role' => strtoupper($role),
             ]);
         } catch (\PDOException $exception) {
             if ($this->isDuplicateEmail($exception)) {
@@ -103,7 +105,9 @@ final class AdminAccessController extends BaseController
         }
 
         $currentRole = $this->pdo->prepare(
-            'SELECT `role` FROM utilisateurs WHERE id = :id LIMIT 1'
+            'SELECT LOWER(r.code)
+             FROM utilisateur AS u INNER JOIN role AS r ON r.id_role = u.id_role
+             WHERE u.id_utilisateur = :id LIMIT 1'
         );
         $currentRole->execute(['id' => $userId]);
         $previousRole = $currentRole->fetchColumn();
@@ -123,7 +127,9 @@ final class AdminAccessController extends BaseController
 
         if ($previousRole === 'admin' && $role !== 'admin') {
             $otherAdmins = $this->pdo->prepare(
-                'SELECT COUNT(*) FROM utilisateurs WHERE `role` = \'admin\' AND id <> :id'
+                "SELECT COUNT(*) FROM utilisateur AS u
+                 INNER JOIN role AS r ON r.id_role = u.id_role
+                 WHERE r.code = 'ADMIN' AND u.id_utilisateur <> :id"
             );
             $otherAdmins->execute(['id' => $userId]);
             if ((int) $otherAdmins->fetchColumn() === 0) {
@@ -133,9 +139,10 @@ final class AdminAccessController extends BaseController
         }
 
         $update = $this->pdo->prepare(
-            'UPDATE utilisateurs SET `role` = :role WHERE id = :id'
+            'UPDATE utilisateur SET id_role = (SELECT id_role FROM role WHERE code = :role)
+             WHERE id_utilisateur = :id'
         );
-        $update->execute(['role' => $role, 'id' => $userId]);
+        $update->execute(['role' => strtoupper($role), 'id' => $userId]);
         $this->finishAction('success', 'Les droits du compte ont été mis à jour.', '/admin/acces');
     }
 

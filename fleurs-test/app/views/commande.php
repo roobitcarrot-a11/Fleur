@@ -40,10 +40,10 @@
         <?php foreach ($articles as $article): ?>
             <p class="summary-line">
                 <span><?= htmlspecialchars($article['produit']['nom'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?> × <?= (int) $article['quantite'] ?></span>
-                <strong><?=  $article['sous_total'],' ' ?> Ariary</strong>
+                <strong><?= number_format((float) $article['sous_total'], 2, ',', ' ') ?> €</strong>
             </p>
         <?php endforeach; ?>
-        <p class="summary-total"><span>Total</span><strong><?=  $total,' ' ?> Ariary</strong></p>
+        <p class="summary-total"><span>Total</span><strong><?= number_format((float) $total, 2, ',', ' ') ?> €</strong></p>
         <p class="summary-note">Votre commande sera enregistrée avec le statut « en attente ».</p>
     </aside>
 </div>

@@ -51,13 +51,14 @@ $currentPath = is_string($currentPath) ? $currentPath : '/';
                 <a class="nav-link<?= str_starts_with($currentPath, '/compte') ? ' is-active' : '' ?>" href="/compte">Mon compte</a>
                 <a class="nav-link<?= str_starts_with($currentPath, '/profil') ? ' is-active' : '' ?>" href="/profil">Mes commandes</a>
             <?php endif; ?>
-            <?php if ($isOrderStaff || $isClient): ?>
-                <form action="/deconnexion" method="post" class="nav-logout">
-                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
-                    <button type="submit" class="nav-link nav-button">Déconnexion</button>
-                </form>
-            <?php endif; ?>
         </nav>
+
+        <?php if (is_array($client)): ?>
+            <form action="/deconnexion" method="post" class="sidebar-logout">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
+                <button type="submit">Se déconnecter</button>
+            </form>
+        <?php endif; ?>
 
         <p class="sidebar-note">Boutique en ligne<br>Livraison à domicile</p>
     </aside>

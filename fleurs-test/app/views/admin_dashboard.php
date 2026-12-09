@@ -27,7 +27,7 @@
     </article>
     <article class="dashboard-card dashboard-total">
         <span>Montant total hors commandes annulées</span>
-        <strong><?= number_format((float) $montantTotal, 0, ',', ' ') ?> Ariary</strong>
+        <strong><?= number_format((float) $montantTotal, 2, ',', ' ') ?> €</strong>
     </article>
 </section>
 

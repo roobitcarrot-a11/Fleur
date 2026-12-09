@@ -45,7 +45,7 @@
         </div>
         <div class="dashboard-summary">
             <p><strong><?= count($commandes) ?></strong><span>commande(s)</span></p>
-        <p><strong><?= array_sum(array_map(static fn (array $order): float => (float) $order['total'], $commandes)) ?> Ariary</strong><span>montant cumulé</span></p>
+        <p><strong><?= number_format(array_sum(array_map(static fn (array $order): float => (float) $order['total'], $commandes)), 2, ',', ' ') ?> €</strong><span>montant cumulé</span></p>
         </div>
 
         <?php if ($commandes === []): ?>
@@ -65,10 +65,10 @@
                         <p><?= htmlspecialchars(date('d/m/Y à H:i', strtotime($order['created_at'])), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?> · <?= $order['mode_paiement'] === 'cash' ? 'Cash à la livraison' : 'Mobile Money' ?></p>
                         <ul>
                             <?php foreach ($order['articles'] as $item): ?>
-                                <li><?= htmlspecialchars($item['nom'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?> — <?= (int) $item['quantite'] ?> × <?= number_format((float) $item['prix_unitaire'], 2, ',', ' ') ?> Ariary</li>
+                                <li><?= htmlspecialchars($item['nom'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?> — <?= (int) $item['quantite'] ?> × <?= number_format((float) $item['prix_unitaire'], 2, ',', ' ') ?> €</li>
                             <?php endforeach; ?>
                         </ul>
-                        <p class="order-total">Total : <strong><?= number_format((float) $order['total'], 2, ',', ' ') ?> Ariary</strong></p>
+                        <p class="order-total">Total : <strong><?= number_format((float) $order['total'], 2, ',', ' ') ?> €</strong></p>
                     </article>
                 <?php endforeach; ?>
             </div>

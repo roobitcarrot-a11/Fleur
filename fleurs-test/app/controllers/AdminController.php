@@ -52,9 +52,7 @@ final class AdminController extends BaseController
             'nombreCommandes' => count($allOrders),
             'repartitionStatuts' => $statusCounts,
             'montantTotal' => round($totalAmount, 2),
-            'nombreProduits' => (int) $this->pdo->query(
-                'SELECT COUNT(*) FROM produits WHERE actif = 1'
-            )->fetchColumn(),
+            'nombreProduits' => count($this->productModel->loadActive()),
             'canManageAccess' => ($_SESSION['client']['role'] ?? '') === 'admin',
         ]);
     }
@@ -143,51 +141,25 @@ final class AdminController extends BaseController
             $sort = 'nom';
         }
         $direction = strtolower($this->queryString('sens')) === 'desc' ? 'desc' : 'asc';
-        $conditions = ['actif = 1'];
-        $parameters = [];
-        if ($search !== '') {
-            $conditions[] = '(nom LIKE :nom OR description LIKE :description)';
-            $parameters['nom'] = '%' . $search . '%';
-            $parameters['description'] = '%' . $search . '%';
-        }
-        if ($type !== '') {
-            $conditions[] = '`type` = :type';
-            $parameters['type'] = $type;
-        }
-        $where = implode(' AND ', $conditions);
-        $countStatement = $this->pdo->prepare('SELECT COUNT(*) FROM produits WHERE ' . $where);
-        $countStatement->execute($parameters);
-        $totalProducts = (int) $countStatement->fetchColumn();
+        $matchingProducts = $this->productModel->search($search, $type);
+        $totalProducts = count($matchingProducts);
         $totalPages = max(1, (int) ceil($totalProducts / self::PRODUCT_PAGE_SIZE));
         $page = max(1, (int) ($this->queryString('page') ?: 1));
         $page = min($page, $totalPages);
-        $productStatement = $this->pdo->prepare(
-            'SELECT id, nom, `type`, prix, promo, stock, image_path, description
-             FROM produits
-             WHERE ' . $where . '
-             ORDER BY ' . $sortColumns[$sort] . ' ' . strtoupper($direction) . ', id DESC
-             LIMIT :limit OFFSET :offset'
+        $sortKey = $sortColumns[$sort];
+        usort($matchingProducts, static function (array $left, array $right) use ($sortKey, $direction): int {
+            $comparison = $left[$sortKey] <=> $right[$sortKey];
+            if ($comparison === 0) {
+                $comparison = $right['id'] <=> $left['id'];
+            }
+            return $direction === 'desc' ? -$comparison : $comparison;
+        });
+        $products = array_map(
+            fn (array $product): array => array_merge($product, [
+                'image_path' => $this->productImagePath($product['image_path']),
+            ]),
+            array_slice($matchingProducts, ($page - 1) * self::PRODUCT_PAGE_SIZE, self::PRODUCT_PAGE_SIZE)
         );
-        foreach ($parameters as $key => $value) {
-            $productStatement->bindValue(':' . $key, $value, PDO::PARAM_STR);
-        }
-        $productStatement->bindValue(':limit', self::PRODUCT_PAGE_SIZE, PDO::PARAM_INT);
-        $productStatement->bindValue(':offset', ($page - 1) * self::PRODUCT_PAGE_SIZE, PDO::PARAM_INT);
-        $productStatement->execute();
-        $products = [];
-        foreach ($productStatement->fetchAll(\PDO::FETCH_ASSOC) as $row) {
-            $products[] = [
-                'id' => (int) $row['id'],
-                'nom' => (string) $row['nom'],
-                'type' => (string) $row['type'],
-                'prix' => (float) $row['prix'],
-                'promo' => (int) $row['promo'],
-                'stock' => (int) $row['stock'],
-                'prix_final' => round((float) $row['prix'] * (1 - (int) $row['promo'] / 100), 2),
-                'image_path' => $this->productImagePath($row['image_path']),
-                'description' => $row['description'] === null ? '' : (string) $row['description'],
-            ];
-        }
 
         $this->renderPage('admin_produits', 'Produits et promotions', [
             'produits' => $products,
@@ -369,10 +341,6 @@ final class AdminController extends BaseController
             return;
         }
 
-        $statement = $this->pdo->prepare(
-            'INSERT INTO produits (nom, `type`, prix, promo, stock, image_path, description)
-             VALUES (:nom, :type, :prix, :promo, :stock, :image_path, :description)'
-        );
         try {
             $imagePath = $this->storeProductImage();
         } catch (\InvalidArgumentException $exception) {
@@ -381,15 +349,10 @@ final class AdminController extends BaseController
         }
 
         try {
-            $statement->execute([
-                'nom' => $values['nom'],
-                'type' => $values['type'],
-                'prix' => $values['prix'],
-                'promo' => $values['promo'],
-                'stock' => $values['stock'],
-                'image_path' => $imagePath,
-                'description' => $values['description'] === '' ? null : $values['description'],
-            ]);
+            $this->productModel->create(
+                $values['nom'], $values['type'], $values['prix'], $values['promo'],
+                $values['stock'], $imagePath, $values['description']
+            );
         } catch (\PDOException $exception) {
             if ($imagePath !== null) {
                 $this->deleteProductImage($imagePath);
@@ -420,23 +383,12 @@ final class AdminController extends BaseController
             return;
         }
 
-        $existingStatement = $this->pdo->prepare(
-            'SELECT image_path FROM produits WHERE id = :id AND actif = 1 LIMIT 1'
-        );
-        $existingStatement->execute(['id' => $productId]);
-        $existingProduct = $existingStatement->fetch();
-        if ($existingProduct === false) {
+        $existingProduct = $this->productModel->findById($productId);
+        if ($existingProduct === null) {
             $this->finishAction('error', 'Ce produit n\u2019existe plus dans le catalogue.', '/admin/produits');
             return;
         }
 
-        $updateStatement = $this->pdo->prepare(
-            'UPDATE produits
-             SET nom = :nom, `type` = :type, prix = :prix, promo = :promo,
-                 stock = :stock, description = :description,
-                 image_path = COALESCE(:image_path, image_path)
-             WHERE id = :id AND actif = 1'
-        );
         try {
             $newImagePath = $this->storeProductImage();
         } catch (\InvalidArgumentException $exception) {
@@ -445,16 +397,10 @@ final class AdminController extends BaseController
         }
 
         try {
-            $updateStatement->execute([
-                'nom' => $values['nom'],
-                'type' => $values['type'],
-                'prix' => $values['prix'],
-                'promo' => $values['promo'],
-                'stock' => $values['stock'],
-                'description' => $values['description'] === '' ? null : $values['description'],
-                'image_path' => $newImagePath,
-                'id' => $productId,
-            ]);
+            $this->productModel->update(
+                $productId, $values['nom'], $values['type'], $values['prix'], $values['promo'],
+                $values['stock'], $newImagePath ?? $existingProduct['image_path'], $values['description']
+            );
         } catch (\PDOException $exception) {
             if ($newImagePath !== null) {
                 $this->deleteProductImage($newImagePath);
@@ -484,19 +430,14 @@ final class AdminController extends BaseController
             return;
         }
 
-        $imageStatement = $this->pdo->prepare(
-            'SELECT image_path FROM produits WHERE id = :id LIMIT 1'
-        );
-        $imageStatement->execute(['id' => $productId]);
-        $product = $imageStatement->fetch();
+        $product = $this->productModel->findById($productId);
 
-        if ($product === false) {
+        if ($product === null) {
             $this->finishAction('error', 'Ce produit n\u2019existe plus dans le catalogue.', '/admin/produits');
             return;
         }
 
-        $deleteStatement = $this->pdo->prepare('DELETE FROM produits WHERE id = :id');
-        $deleteStatement->execute(['id' => $productId]);
+        $this->productModel->delete($productId);
         if ($product['image_path'] !== null) {
             $this->deleteProductImage((string) $product['image_path']);
         }
@@ -596,26 +537,12 @@ final class AdminController extends BaseController
      */
     private function loadProducts(): array
     {
-        // Delegated to ProductModel in the products() method
-        // This method is kept for any remaining direct usage
-        $statement = $this->pdo->query(
-            'SELECT id, nom, `type`, prix, promo, stock, image_path, description
-             FROM produits
-             WHERE actif = 1
-             ORDER BY id'
+        return array_map(
+            fn (array $product): array => array_merge($product, [
+                'image_path' => $this->productImagePath($product['image_path']),
+            ]),
+            $this->productModel->loadActive()
         );
-        $products = $statement->fetchAll(\PDO::FETCH_ASSOC);
-        foreach ($products as &$product) {
-            $product['id'] = (int) $product['id'];
-            $product['prix'] = (float) $product['prix'];
-            $product['promo'] = (int) $product['promo'];
-            $product['stock'] = (int) $product['stock'];
-            $product['prix_final'] = round($product['prix'] * (1 - $product['promo'] / 100), 2);
-            $product['image_path'] = $this->productImagePath($product['image_path']);
-        }
-        unset($product);
-
-        return $products;
     }
 
     private function validateProductInput(string $form, ?int $productId = null): ?array

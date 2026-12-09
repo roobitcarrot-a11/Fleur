@@ -35,16 +35,16 @@
             ) ?></p>
             <dl class="product-facts">
                 <div><dt>Catégorie</dt><dd><?= htmlspecialchars(ucfirst($produit['type']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></dd></div>
-                <div><dt>Prix catalogue</dt><dd><?= $produit['prix'],' ' ?> Ariary</dd></div>
+                <div><dt>Prix catalogue</dt><dd><?= number_format((float) $produit['prix'], 2, ',', ' ') ?> €</dd></div>
                 <div><dt>Livraison</dt><dd>À l’adresse indiquée lors de la commande</dd></div>
             </dl>
             <div class="price-row detail-price">
                 <?php if ($produit['promo'] > 0): ?>
                     <span class="promo-badge">-<?= (int) $produit['promo'] ?>%</span>
-                    <span class="price-old"><?= $produit['prix'],' ' ?> Ariary</span>
-                    <strong class="price-current"><?= $produit['prix_final'],' ' ?> Ariary</strong>
+                    <span class="price-old"><?= number_format((float) $produit['prix'], 2, ',', ' ') ?> €</span>
+                    <strong class="price-current"><?= number_format((float) $produit['prix_final'], 2, ',', ' ') ?> €</strong>
                 <?php else: ?>
-                    <strong class="price-current"><?= $produit['prix'],' ' ?> Ariary</strong>
+                    <strong class="price-current"><?= number_format((float) $produit['prix'], 2, ',', ' ') ?> €</strong>
                 <?php endif; ?>
             </div>
             <div class="product-actions">

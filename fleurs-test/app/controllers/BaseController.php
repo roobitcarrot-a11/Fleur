@@ -199,9 +199,11 @@ abstract class BaseController
         }
 
         $statement = $this->pdo->prepare(
-            'SELECT id, nom, email, telephone, adresse_livraison, `role`
-             FROM utilisateurs
-             WHERE id = :id
+            'SELECT u.id_utilisateur AS id, u.nom, u.email, u.telephone,
+                    u.adresse_livraison, LOWER(r.code) AS role
+             FROM utilisateur AS u
+             INNER JOIN role AS r ON r.id_role = u.id_role
+             WHERE u.id_utilisateur = :id
              LIMIT 1'
         );
         $statement->execute(['id' => $userId]);

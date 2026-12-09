@@ -14,7 +14,7 @@ VALUES
         'admin@tianapetals.test',
         '+261 34 00 000 01',
         'Adresse de démonstration, Antananarivo',
-        '$2y$10$b5lgrBbyIm7VEqxg9w5nou5d4p6CNlSEenrM72bMbOiXlpisj5Yvy'
+        '$2y$12$wUMF2ecqL0IrtWP2e8Df4ec8fS.V/3i8egjfelPkozt6U8ozcIP2G'
     ),
     (
         (SELECT id_role FROM role WHERE code = 'CLIENT'),
@@ -22,7 +22,7 @@ VALUES
         'client@tianapetals.test',
         '+261 34 00 000 02',
         'Lot II M 24, Antananarivo (adresse de démonstration)',
-        '$2y$10$kAutB0YqlA4GhlOudK/UMOOlsl3cV6itKsBVOgLVIMgsn/RfJF0fa'
+        '$2y$12$wUMF2ecqL0IrtWP2e8Df4ec8fS.V/3i8egjfelPkozt6U8ozcIP2G'
     );
 
 -- ---------- CLIENT ----------

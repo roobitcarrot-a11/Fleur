@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
-$databasePath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'petal.db';
+$databasePath = dirname(__DIR__)
+    . DIRECTORY_SEPARATOR . 'database'
+    . DIRECTORY_SEPARATOR . 'petal.db';
 $databaseDirectory = dirname($databasePath);
 
 if (!is_dir($databaseDirectory) || !is_writable($databaseDirectory)) {

@@ -8,57 +8,60 @@ class OrderModel
 
     public function create(int $clientId, string $paymentMethod, ?string $paymentReference, array $articles, float $total): string
     {
-        $reference = 'CMD-' . strtoupper(bin2hex(random_bytes(5)));
-
-        $adresseStatement = $this->pdo->prepare(
-            'SELECT adresse_livraison FROM utilisateurs WHERE id = :id LIMIT 1'
+        $clientStatement = $this->pdo->prepare(
+            'SELECT c.id_client, u.adresse_livraison
+             FROM client AS c
+             INNER JOIN utilisateur AS u ON u.id_utilisateur = c.id_utilisateur
+             WHERE c.id_utilisateur = :id'
         );
-        $adresseStatement->execute(['id' => $clientId]);
-        $client = $adresseStatement->fetch();
-        $adresse = $client ? (string) $client['adresse_livraison'] : '';
+        $clientStatement->execute(['id' => $clientId]);
+        $client = $clientStatement->fetch();
+        if ($client === false) {
+            throw new RuntimeException('Le compte client est introuvable.');
+        }
 
+        $reference = 'CMD-' . strtoupper(bin2hex(random_bytes(5)));
         $this->pdo->beginTransaction();
         try {
-            $statement = $this->pdo->prepare(
-                'INSERT INTO commandes
-                     (reference, utilisateur_id, livreur_id, adresse_livraison, paiement_mode, paiement_reference, montant_total, statut)
+            $insert = $this->pdo->prepare(
+                'INSERT INTO commande
+                    (id_client, id_mode_paiement, id_statut, reference,
+                     adresse_livraison, paiement_reference, montant_total)
                  VALUES
-                     (:reference, :utilisateur_id, NULL, :adresse_livraison, :paiement_mode, :paiement_reference, :montant_total, :statut)'
+                    (:client, (SELECT id_mode_paiement FROM mode_paiement WHERE code = :mode),
+                     (SELECT id_statut FROM statut_commande WHERE code = \'EN_ATTENTE\'),
+                     :reference, :adresse, :paiement_reference, :total)'
             );
-            $statement->execute([
+            $insert->execute([
+                'client' => (int) $client['id_client'],
+                'mode' => strtoupper($paymentMethod),
                 'reference' => $reference,
-                'utilisateur_id' => $clientId,
-                'adresse_livraison' => $adresse,
-                'paiement_mode' => $paymentMethod,
+                'adresse' => (string) $client['adresse_livraison'],
                 'paiement_reference' => $paymentReference !== '' ? $paymentReference : null,
-                'montant_total' => $total,
-                'statut' => 'en attente',
+                'total' => $total,
             ]);
-
             $orderId = (int) $this->pdo->lastInsertId();
-            $articleStatement = $this->pdo->prepare(
-                'INSERT INTO commande_articles
-                     (commande_id, produit_id, nom_produit, prix_unitaire, quantite)
-                 VALUES
-                     (:commande_id, :produit_id, :nom_produit, :prix_unitaire, :quantite)'
-            );
 
+            $lineInsert = $this->pdo->prepare(
+                'INSERT INTO commande_article
+                    (id_commande, id_produit, nom_produit, prix_unitaire, quantite)
+                 VALUES (:commande, :produit, :nom, :prix, :quantite)'
+            );
             foreach ($articles as $article) {
-                $articleStatement->execute([
-                    'commande_id' => $orderId,
-                    'produit_id' => $article['produit_id'],
-                    'nom_produit' => $article['nom'],
-                    'prix_unitaire' => $article['prix_unitaire'],
+                $lineInsert->execute([
+                    'commande' => $orderId,
+                    'produit' => $article['produit_id'],
+                    'nom' => $article['nom'],
+                    'prix' => $article['prix_unitaire'],
                     'quantite' => $article['quantite'],
                 ]);
             }
-
             $this->pdo->commit();
-        } catch (\PDOException $e) {
+        } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
-            throw $e;
+            throw $exception;
         }
 
         return $reference;
@@ -75,29 +78,33 @@ class OrderModel
         return null;
     }
 
-    /**
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     public function loadOrders(): array
     {
         $rows = $this->pdo->query(
-            'SELECT co.id AS database_id, co.`reference` AS id, co.utilisateur_id AS client_id,
-                    u.nom AS client_nom, u.email AS client_email, co.adresse_livraison,
-                    co.paiement_mode AS mode_paiement,
-                    co.paiement_reference AS reference_paiement,
-                    co.montant_total AS total, co.statut, l.nom AS livreur,
-                    co.date_creation AS created_at
-             FROM commandes AS co
-             INNER JOIN utilisateurs AS u ON u.id = co.utilisateur_id
-             LEFT JOIN livreurs AS l ON l.id = co.livreur_id
-             ORDER BY co.date_creation DESC, co.id DESC'
+            "SELECT co.id_commande AS database_id, co.reference AS id,
+                    u.id_utilisateur AS client_id, u.nom AS client_nom, u.email AS client_email,
+                    co.adresse_livraison, LOWER(mp.code) AS mode_paiement,
+                    co.paiement_reference AS reference_paiement, co.montant_total AS total,
+                    CASE sc.code WHEN 'EN_ATTENTE' THEN 'en attente'
+                         WHEN 'EN_COURS' THEN 'en cours' WHEN 'LIVRE' THEN 'livré'
+                         WHEN 'ANNULE' THEN 'annulé' ELSE LOWER(sc.code) END AS statut,
+                    l.nom AS livreur, co.date_creation AS created_at
+             FROM commande AS co
+             INNER JOIN client AS c ON c.id_client = co.id_client
+             INNER JOIN utilisateur AS u ON u.id_utilisateur = c.id_utilisateur
+             INNER JOIN mode_paiement AS mp ON mp.id_mode_paiement = co.id_mode_paiement
+             INNER JOIN statut_commande AS sc ON sc.id_statut = co.id_statut
+             LEFT JOIN livreur AS l ON l.id_livreur = co.id_livreur
+             ORDER BY co.date_creation DESC, co.id_commande DESC"
         )->fetchAll();
+
         $lines = $this->pdo->query(
-            'SELECT co.`reference` AS reference, ca.produit_id, ca.nom_produit,
+            'SELECT co.reference, ca.id_produit AS produit_id, ca.nom_produit,
                     ca.prix_unitaire, ca.quantite
-             FROM commande_articles AS ca
-             INNER JOIN commandes AS co ON co.id = ca.commande_id
-             ORDER BY ca.id'
+             FROM commande_article AS ca
+             INNER JOIN commande AS co ON co.id_commande = ca.id_commande
+             ORDER BY ca.id_commande_article'
         )->fetchAll();
         $linesByOrder = [];
         foreach ($lines as $line) {
@@ -105,10 +112,8 @@ class OrderModel
             $quantity = (int) $line['quantite'];
             $linesByOrder[(string) $line['reference']][] = [
                 'produit_id' => $line['produit_id'] === null ? null : (int) $line['produit_id'],
-                'nom' => (string) $line['nom_produit'],
-                'quantite' => $quantity,
-                'prix_unitaire' => $unitPrice,
-                'sous_total' => round($unitPrice * $quantity, 2),
+                'nom' => (string) $line['nom_produit'], 'quantite' => $quantity,
+                'prix_unitaire' => $unitPrice, 'sous_total' => round($unitPrice * $quantity, 2),
             ];
         }
 
@@ -133,44 +138,26 @@ class OrderModel
 
     public function listAll($roleFilter = null, $status = null, $search = null): array
     {
-        // roleFilter/status/search are handled by controller for now to preserve behavior
         return $this->loadOrders();
     }
 
     public function updateStatus(string $orderId, string $status, ?string $courier): bool
     {
-        $databaseOrder = $this->pdo->prepare(
-            'SELECT id FROM commandes WHERE `reference` = :reference LIMIT 1'
+        $statusCode = match ($status) {
+            'en attente' => 'EN_ATTENTE', 'en cours' => 'EN_COURS',
+            'livré' => 'LIVRE', 'annulé' => 'ANNULE', default => null,
+        };
+        if ($statusCode === null) {
+            return false;
+        }
+
+        $orderStatement = $this->pdo->prepare(
+            'SELECT id_commande FROM commande WHERE reference = :reference LIMIT 1'
         );
-        $databaseOrder->execute(['reference' => $orderId]);
-        $databaseOrderId = $databaseOrder->fetchColumn();
-        $found = false;
-
-        if ($databaseOrderId !== false) {
-            $courierId = null;
-            if ($courier !== null && $courier !== '') {
-                $courierStatement = $this->pdo->prepare(
-                    'SELECT id FROM livreurs WHERE nom = :nom AND actif = 1 LIMIT 1'
-                );
-                $courierStatement->execute(['nom' => $courier]);
-                $courierId = $courierStatement->fetchColumn();
-                if ($courierId === false) {
-                    return false;
-                }
-            }
-
-            $update = $this->pdo->prepare(
-                'UPDATE commandes
-                 SET statut = :statut, livreur_id = :livreur_id
-                 WHERE id = :id'
-            );
-            $update->execute([
-                'statut' => $status,
-                'livreur_id' => $courierId,
-                'id' => (int) $databaseOrderId,
-            ]);
-            $found = true;
-        } else {
+        $orderStatement->execute(['reference' => $orderId]);
+        $databaseOrderId = $orderStatement->fetchColumn();
+        if ($databaseOrderId === false) {
+            $found = false;
             JsonStore::updateList(
                 $this->jsonOrdersPath,
                 static function (array $orders) use ($orderId, $status, $courier, &$found): array {
@@ -183,12 +170,33 @@ class OrderModel
                         }
                     }
                     unset($order);
-
                     return $orders;
                 }
             );
+            return $found;
         }
 
-        return $found;
+        $courierId = null;
+        if ($courier !== null && $courier !== '') {
+            $courierStatement = $this->pdo->prepare(
+                'SELECT id_livreur FROM livreur WHERE nom = :nom AND actif = 1 LIMIT 1'
+            );
+            $courierStatement->execute(['nom' => $courier]);
+            $courierId = $courierStatement->fetchColumn();
+            if ($courierId === false) {
+                return false;
+            }
+        }
+
+        $update = $this->pdo->prepare(
+            'UPDATE commande SET id_statut = (SELECT id_statut FROM statut_commande WHERE code = :status),
+                                 id_livreur = :livreur WHERE id_commande = :id'
+        );
+        $update->execute([
+            'status' => $statusCode, 'livreur' => $courierId,
+            'id' => (int) $databaseOrderId,
+        ]);
+
+        return $update->rowCount() > 0;
     }
 }

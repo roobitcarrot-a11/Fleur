@@ -434,11 +434,7 @@ final class ClientController extends BaseController
 
         $client = $this->currentClient();
         $clientId = filter_var($client['id'] ?? null, FILTER_VALIDATE_INT);
-        $accountStatement = $this->pdo->prepare(
-            'SELECT mot_de_passe FROM utilisateurs WHERE id = :id LIMIT 1'
-        );
-        $accountStatement->execute(['id' => $clientId === false ? 0 : $clientId]);
-        $account = $accountStatement->fetch();
+        $account = $clientId === false ? null : $this->userModel->findById((int) $clientId);
 
         if ($clientId === false || $account === false) {
             $_SESSION = [];
@@ -470,19 +466,10 @@ final class ClientController extends BaseController
             $passwordHash = password_hash($newPassword, PASSWORD_DEFAULT);
         }
 
-        $updateStatement = $this->pdo->prepare(
-            'UPDATE utilisateurs
-             SET nom = :nom, telephone = :telephone, adresse_livraison = :adresse,
-                 mot_de_passe = :mot_de_passe
-             WHERE id = :id'
-        );
-        $updateStatement->execute([
-            'nom' => $name,
-            'telephone' => $contact,
-            'adresse' => $address,
-            'mot_de_passe' => $passwordHash,
-            'id' => $clientId,
-        ]);
+        $this->userModel->updateProfile((int) $clientId, $name, $contact, $address);
+        if ($changingPassword) {
+            $this->userModel->updatePassword((int) $clientId, $passwordHash);
+        }
 
         $_SESSION['client']['nom'] = $name;
         $_SESSION['client']['contact'] = $contact;
@@ -517,6 +504,7 @@ final class ClientController extends BaseController
             $unitPrice = (float) $product['prix_final'];
             return [[
                 'produit_id' => $directPurchase['produit_id'],
+                'nom' => (string) $product['nom'],
                 'produit' => $product,
                 'quantite' => $directPurchase['quantite'],
                 'prix_unitaire' => $unitPrice,
@@ -530,6 +518,7 @@ final class ClientController extends BaseController
             $unitPrice = $product === null ? 0.0 : (float) $product['prix_final'];
             $items[] = [
                 'produit_id' => (int) $productId,
+                'nom' => $product === null ? '' : (string) $product['nom'],
                 'produit' => $product,
                 'quantite' => $quantity,
                 'prix_unitaire' => $unitPrice,

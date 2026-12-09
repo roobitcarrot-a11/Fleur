@@ -74,7 +74,7 @@
                             <small><?= htmlspecialchars($order['client_email'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></small>
                         </td>
                         <td><?= htmlspecialchars(date('d/m/Y H:i', strtotime($order['created_at'] ?? 'now')), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
-                        <td><?= number_format((float) ($order['total'] ?? 0), 0, ',', ' ') ?> Ariary</td>
+                        <td><?= number_format((float) ($order['total'] ?? 0), 2, ',', ' ') ?> €</td>
                         <td><span class="status-label">État : <?= htmlspecialchars($order['statut'] ?? 'inconnu', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span></td>
                         <td><?= htmlspecialchars($order['livreur'] ?? 'Non assigné', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
                         <td><a class="table-link" href="/admin/commandes/<?= rawurlencode((string) $order['id']) ?>">Détails et gestion</a></td>

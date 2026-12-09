@@ -76,12 +76,12 @@
                         <tr>
                             <td><?= htmlspecialchars($item['nom'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></td>
                             <td><?= (int) $item['quantite'] ?></td>
-                            <td><?= $item['prix_unitaire'],' ' ?> Ariary</td>
-                            <td><?= $item['sous_total'],' ' ?> Ariary</td>
+                            <td><?= number_format((float) $item['prix_unitaire'], 2, ',', ' ') ?> €</td>
+                            <td><?= number_format((float) $item['sous_total'], 2, ',', ' ') ?> €</td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
-                <tfoot><tr><th colspan="3">Total</th><th><?= $commande['total'],' ' ?> Ariary</th></tr></tfoot>
+                <tfoot><tr><th colspan="3">Total</th><th><?= number_format((float) $commande['total'], 2, ',', ' ') ?> €</th></tr></tfoot>
             </table>
         </div>
     </section>

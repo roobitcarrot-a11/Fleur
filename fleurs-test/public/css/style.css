@@ -208,6 +208,26 @@ h3 {
     text-align: left;
 }
 
+.sidebar-logout {
+    margin-top: 18px;
+}
+
+.sidebar-logout button {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    border: 1px solid var(--separateur-navigation);
+    border-radius: 14px;
+    background: var(--vert-700);
+    color: var(--blanc);
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.sidebar-logout button:hover {
+    background: var(--vert-500);
+}
+
 .sidebar-note {
     margin: auto 0 0;
     padding-top: 18px;
@@ -1628,8 +1648,15 @@ h3 {
         height: 2px;
     }
 
-    .nav-logout {
-        margin: 0;
+    .sidebar-logout {
+        margin-top: 8px;
+    }
+
+    .sidebar-logout button {
+        width: auto;
+        min-height: 39px;
+        padding: 7px 10px;
+        font-size: 0.82rem;
     }
 
     .site-main {
