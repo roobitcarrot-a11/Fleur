@@ -34,12 +34,41 @@ final class AdminController extends BaseController
             return;
         }
 
+        $period = strtolower($this->queryString('periode'));
+        if (!in_array($period, ['jour', 'semaine', 'mois', 'tout'], true)) {
+            $period = 'tout';
+        }
+
+        $today = date('Y-m-d');
+        $weekAgo = date('Y-m-d', strtotime('-7 days'));
+        $monthStart = date('Y-m-01');
+
         $allOrders = $this->orderModel->listAll();
-        $statusCounts = array_fill_keys(['en attente' => 'En attente que le livreur reçoive la commande', 'en cours' => 'Le livreur est en route', 'livré' => 'Le livreur a reçu le paiement et livré au client', 'annulé' => 'Le client n’a pas pris la commande'], 0);
+        $statusCounts = array_fill_keys(array_keys(self::STATUSES), 0);
         $totalAmount = 0.0;
+        $filteredCount = 0;
+        $todayOrdersCount = 0;
 
         foreach ($allOrders as $order) {
             $status = $order['statut'] ?? '';
+            $orderDate = substr((string) ($order['created_at'] ?? ''), 0, 10);
+
+            if ($orderDate === $today) {
+                $todayOrdersCount++;
+            }
+
+            $inPeriod = match ($period) {
+                'jour' => $orderDate === $today,
+                'semaine' => $orderDate !== '' && $orderDate >= $weekAgo,
+                'mois' => $orderDate !== '' && $orderDate >= $monthStart,
+                default => true,
+            };
+
+            if (!$inPeriod) {
+                continue;
+            }
+
+            $filteredCount++;
             if (isset($statusCounts[$status])) {
                 $statusCounts[$status]++;
             }
@@ -49,7 +78,9 @@ final class AdminController extends BaseController
         }
 
         $this->renderPage('admin_dashboard', 'Tableau de bord', [
-            'nombreCommandes' => count($allOrders),
+            'periode' => $period,
+            'commandesJour' => $todayOrdersCount,
+            'nombreCommandes' => $filteredCount,
             'repartitionStatuts' => $statusCounts,
             'montantTotal' => round($totalAmount, 2),
             'nombreProduits' => (int) $this->pdo->query(
