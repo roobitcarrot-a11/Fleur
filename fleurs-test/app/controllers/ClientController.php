@@ -391,10 +391,14 @@ final class ClientController extends BaseController
             return;
         }
 
+        // A checkout token can be used for only one order submission.
+        $_SESSION['order_submission_token'] = bin2hex(random_bytes(32));
+
         $this->renderPage('commande', 'Valider ma commande', [
             'articles' => $articles,
             'total' => $this->itemsTotal($articles),
             'client' => $this->currentClient(),
+            'orderSubmissionToken' => $_SESSION['order_submission_token'],
             'oldInput' => $this->consumeOldInput(),
         ]);
     }
@@ -435,6 +439,22 @@ final class ClientController extends BaseController
             Flight::redirect('/profil', 303);
             return;
         }
+
+        $submittedOrderToken = $_POST['order_token'] ?? null;
+        $sessionOrderToken = $_SESSION['order_submission_token'] ?? null;
+        if (
+            !is_string($submittedOrderToken)
+            || !is_string($sessionOrderToken)
+            || !hash_equals($sessionOrderToken, $submittedOrderToken)
+        ) {
+            $this->setFlash('error', 'Ce formulaire de commande a déjà été envoyé ou a expiré. Vérifiez votre commande et réessayez.');
+            Flight::redirect('/commande', 303);
+            return;
+        }
+
+        // Consume before creating the order. PHP's session lock serializes requests
+        // for this session, so a concurrent replay will see the token as consumed.
+        unset($_SESSION['order_submission_token']);
 
         // Use OrderModel to create the order
         $orderModel = new OrderModel(

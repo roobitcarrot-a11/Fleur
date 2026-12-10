@@ -57,28 +57,32 @@ final class AdminController extends BaseController
         ]);
     }
 
+
     public function orders(): void
     {
         if (!$this->requireOrderStaff('/admin/commandes')) {
             return;
         }
 
-        $allOrders = $this->orderModel->listAll('utilisateur', null, null);
+        $allOrders = $this->orderModel->listAll(null, null, null);
         $selectedStatus = $this->queryString('statut');
+        //control
         if ($selectedStatus !== '' && !array_key_exists($selectedStatus, self::STATUSES)) {
             $selectedStatus = '';
         }
         $search = $this->queryString('q');
         $filteredOrders = array_values(array_filter(
             $allOrders,
-            fn (array $order): bool => $this->matchesOrderFilters($order, $selectedStatus, $search)
+            fn(array $order): bool => $this->matchesOrderFilters($order, $selectedStatus, $search)
         ));
         $sort = $this->queryString('tri');
         $sorters = [
-            'date' => static fn (array $order): int => strtotime((string) ($order['created_at'] ?? '')) ?: 0,
-            'client' => static fn (array $order): string => (string) ($order['client_nom'] ?? ''),
-            'montant' => static fn (array $order): float => (float) ($order['total'] ?? 0),
-            'statut' => static fn (array $order): string => (string) ($order['statut'] ?? ''),
+            'commande' => static fn(array $order): string => (string) ($order['id'] ?? ''),
+            'client' => static fn(array $order): string => (string) ($order['client_nom'] ?? ''),
+            'date' => static fn(array $order): int => strtotime((string) ($order['created_at'] ?? '')) ?: 0,
+            'montant' => static fn(array $order): float => (float) ($order['total'] ?? 0),
+            'statut' => static fn(array $order): string => (string) ($order['statut'] ?? ''),
+            'livreur' => static fn(array $order): string => (string) ($order['livreur'] ?? ''),
         ];
         if (!isset($sorters[$sort])) {
             $sort = 'date';
@@ -96,6 +100,29 @@ final class AdminController extends BaseController
                 return $direction === 'asc' ? $comparison : -$comparison;
             }
         );
+        $sortLabels = [
+            'commande' => 'Commande',
+            'client' => 'Client',
+            'date' => 'Date',
+            'montant' => 'Total',
+            'statut' => 'Statut',
+            'livreur' => 'Livreur',
+        ];
+        $sortLinks = [];
+        foreach ($sortLabels as $column => $label) {
+            $isCurrent = $sort === $column;
+            $sortLinks[$column] = [
+                'label' => $label,
+                'url' => '/admin/commandes?' . http_build_query([
+                    'q' => $search,
+                    'statut' => $selectedStatus,
+                    'tri' => $column,
+                    // un clic sur la colonne déjà triée en croissant passe en décroissant
+                    'sens' => ($isCurrent && $direction === 'asc') ? 'desc' : 'asc',
+                ]),
+                'indicator' => $isCurrent ? ($direction === 'asc' ? '▲' : '▼') : '',
+            ];
+        }
         $totalOrders = count($filteredOrders);
         $totalPages = max(1, (int) ceil($totalOrders / self::ORDER_PAGE_SIZE));
         $page = max(1, (int) ($this->queryString('page') ?: 1));
@@ -115,6 +142,7 @@ final class AdminController extends BaseController
             'direction' => $direction,
             'page' => $page,
             'totalPages' => $totalPages,
+            'sortLinks' => $sortLinks,
             'totalOrders' => $totalOrders,
         ]);
     }
@@ -155,7 +183,7 @@ final class AdminController extends BaseController
             return $direction === 'desc' ? -$comparison : $comparison;
         });
         $products = array_map(
-            fn (array $product): array => array_merge($product, [
+            fn(array $product): array => array_merge($product, [
                 'image_path' => $this->productImagePath($product['image_path']),
             ]),
             array_slice($matchingProducts, ($page - 1) * self::PRODUCT_PAGE_SIZE, self::PRODUCT_PAGE_SIZE)
@@ -353,8 +381,13 @@ final class AdminController extends BaseController
 
         try {
             $this->productModel->create(
-                $values['nom'], $values['type'], $values['prix'], $values['promo'],
-                $values['stock'], $imagePath, $values['description']
+                $values['nom'],
+                $values['type'],
+                $values['prix'],
+                $values['promo'],
+                $values['stock'],
+                $imagePath,
+                $values['description']
             );
         } catch (\PDOException $exception) {
             if ($imagePath !== null) {
@@ -401,8 +434,14 @@ final class AdminController extends BaseController
 
         try {
             $this->productModel->update(
-                $productId, $values['nom'], $values['type'], $values['prix'], $values['promo'],
-                $values['stock'], $newImagePath ?? $existingProduct['image_path'], $values['description']
+                $productId,
+                $values['nom'],
+                $values['type'],
+                $values['prix'],
+                $values['promo'],
+                $values['stock'],
+                $newImagePath ?? $existingProduct['image_path'],
+                $values['description']
             );
         } catch (\PDOException $exception) {
             if ($newImagePath !== null) {
@@ -528,9 +567,11 @@ final class AdminController extends BaseController
         }
 
         $productNames = array_map(
-            static fn (array $item): string => (string) ($item['nom'] ?? ''),
+            static fn(array $item): string => (string) ($item['nom'] ?? ''),
             is_array($order['articles'] ?? null) ? $order['articles'] : []
         );
+
+
         $haystack = implode(' ', [
             (string) ($order['id'] ?? ''),
             (string) ($order['client_nom'] ?? ''),
@@ -547,7 +588,7 @@ final class AdminController extends BaseController
     private function loadProducts(): array
     {
         return array_map(
-            fn (array $product): array => array_merge($product, [
+            fn(array $product): array => array_merge($product, [
                 'image_path' => $this->productImagePath($product['image_path']),
             ]),
             $this->productModel->loadActive()

@@ -9,42 +9,82 @@ return static function (
     ClientManagementController $clientManagementController,
     AdminAccessController $adminAccessController
 ): void {
+    // ---------- CATALOGUE (public) ----------
     Flight::route('GET /', [$catalogueController, 'index']);
-    Flight::route('GET /produits/@id', [$catalogueController, 'show']);
+
+    Flight::group('/produits', static function () use ($catalogueController): void {
+        Flight::route('GET /@id', [$catalogueController, 'show']);
+    });
+
+    // ---------- AUTHENTIFICATION ----------
     Flight::route('GET /connexion', [$clientController, 'loginForm']);
     Flight::route('POST /connexion', [$clientController, 'login']);
     Flight::route('GET /inscription', [$clientController, 'registerForm']);
     Flight::route('POST /inscription', [$clientController, 'register']);
     Flight::route('POST /deconnexion', [$clientController, 'logout']);
+
+    // ---------- ESPACE CLIENT ----------
     Flight::route('GET /compte', [$clientController, 'account']);
     Flight::route('POST /compte', [$clientController, 'updateAccount']);
     Flight::route('GET /profil', [$clientController, 'profile']);
     Flight::route('POST /profil', [$clientController, 'updateProfile']);
+
+    // Panier
     Flight::route('GET /panier', [$clientController, 'cart']);
-    Flight::route('POST /panier/ajouter', [$clientController, 'addToCart']);
-    Flight::route('POST /panier/modifier', [$clientController, 'updateCart']);
-    Flight::route('POST /panier/supprimer', [$clientController, 'removeFromCart']);
-    Flight::route('POST /commande/achat', [$clientController, 'buyNow']);
+    Flight::group('/panier', static function () use ($clientController): void {
+        Flight::route('POST /ajouter', [$clientController, 'addToCart']);
+        Flight::route('POST /modifier', [$clientController, 'updateCart']);
+        Flight::route('POST /supprimer', [$clientController, 'removeFromCart']);
+    });
+
+    // Commande
     Flight::route('GET /commande', [$clientController, 'checkout']);
     Flight::route('POST /commande', [$clientController, 'placeOrder']);
+    Flight::group('/commande', static function () use ($clientController): void {
+        Flight::route('POST /achat', [$clientController, 'buyNow']);
+    });
+
+    // ---------- ADMINISTRATION ----------
     Flight::route('GET /admin', [$adminController, 'dashboard']);
-    Flight::route('GET /admin/commandes', [$adminController, 'orders']);
-    Flight::route('GET /admin/commandes/nouveau', [$adminController, 'orderCreateForm']);
-    Flight::route('GET /admin/produits', [$adminController, 'products']);
-    Flight::route('GET /admin/commandes/@id', [$adminController, 'orderDetail']);
-    Flight::route('POST /admin/commandes/nouveau', [$adminController, 'createOrder']);
-    Flight::route('POST /admin/produits/ajouter', [$adminController, 'addProduct']);
-    Flight::route('POST /admin/produits/modifier', [$adminController, 'updateProduct']);
-    Flight::route('POST /admin/produits/supprimer', [$adminController, 'deleteProduct']);
-    Flight::route('POST /admin/commandes/modifier', [$adminController, 'updateOrder']);
-    Flight::route('GET /admin/clients', [$clientManagementController, 'index']);
-    Flight::route('GET /admin/clients/nouveau', [$clientManagementController, 'createForm']);
-    Flight::route('POST /admin/clients/nouveau', [$clientManagementController, 'create']);
-    Flight::route('GET /admin/clients/@id/modifier', [$clientManagementController, 'editForm']);
-    Flight::route('POST /admin/clients/modifier', [$clientManagementController, 'update']);
-    Flight::route('POST /admin/clients/supprimer', [$clientManagementController, 'delete']);
-    Flight::route('GET /admin/clients/@id', [$clientManagementController, 'detail']);
-    Flight::route('GET /admin/acces', [$adminAccessController, 'index']);
-    Flight::route('POST /admin/acces/ajouter', [$adminAccessController, 'create']);
-    Flight::route('POST /admin/acces/role', [$adminAccessController, 'updateRole']);
+
+    Flight::group('/admin', static function () use (
+        $adminController,
+        $clientManagementController,
+        $adminAccessController
+    ): void {
+        // Commandes (les routes fixes doivent rester avant /@id)
+        Flight::route('GET /commandes', [$adminController, 'orders']);
+        Flight::group('/commandes', static function () use ($adminController): void {
+            Flight::route('GET /nouveau', [$adminController, 'orderCreateForm']);
+            Flight::route('GET /@id', [$adminController, 'orderDetail']);
+            Flight::route('POST /nouveau', [$adminController, 'createOrder']);
+            Flight::route('POST /modifier', [$adminController, 'updateOrder']);
+        });
+
+        // Produits
+        Flight::route('GET /produits', [$adminController, 'products']);
+        Flight::group('/produits', static function () use ($adminController): void {
+            Flight::route('POST /ajouter', [$adminController, 'addProduct']);
+            Flight::route('POST /modifier', [$adminController, 'updateProduct']);
+            Flight::route('POST /supprimer', [$adminController, 'deleteProduct']);
+        });
+
+        // Clients (les routes fixes doivent rester avant /@id)
+        Flight::route('GET /clients', [$clientManagementController, 'index']);
+        Flight::group('/clients', static function () use ($clientManagementController): void {
+            Flight::route('GET /nouveau', [$clientManagementController, 'createForm']);
+            Flight::route('POST /nouveau', [$clientManagementController, 'create']);
+            Flight::route('GET /@id/modifier', [$clientManagementController, 'editForm']);
+            Flight::route('POST /modifier', [$clientManagementController, 'update']);
+            Flight::route('POST /supprimer', [$clientManagementController, 'delete']);
+            Flight::route('GET /@id', [$clientManagementController, 'detail']);
+        });
+
+        // Accès / rôles
+        Flight::route('GET /acces', [$adminAccessController, 'index']);
+        Flight::group('/acces', static function () use ($adminAccessController): void {
+            Flight::route('POST /ajouter', [$adminAccessController, 'create']);
+            Flight::route('POST /role', [$adminAccessController, 'updateRole']);
+        });
+    });
 };

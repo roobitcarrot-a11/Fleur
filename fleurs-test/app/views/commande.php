@@ -18,6 +18,7 @@
         <h2>Mode de paiement</h2>
         <form action="/commande" method="post" class="stacked-form">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
+            <input type="hidden" name="order_token" value="<?= htmlspecialchars($orderSubmissionToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
             <fieldset class="payment-options">
                 <legend>Choisissez comment régler</legend>
                 <label class="choice-card">
