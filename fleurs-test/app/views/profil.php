@@ -38,6 +38,12 @@
         </fieldset>
         <button type="submit" class="button-link">Enregistrer mon profil</button>
     </form>
+    <button type="submit" class="button-link">Enregistrer mon profil</button>
+    </form>
+    <form action="/deconnexion" method="post" class="logout-form">
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
+        <button type="submit" class="button-link">Se déconnecter</button>
+    </form>
 </section>
 
 <?php if ($showOrders): ?>
