@@ -73,11 +73,15 @@ return static function (
 
         // Produits
         Flight::route('GET /produits', [$adminController, 'products']);
+        Flight::route('GET /corbeille', [$adminController, 'productTrash']);
+        Flight::group('/corbeille', static function () use ($adminController): void {
+            Flight::route('POST /restaurer', [$adminController, 'restoreProduct']);
+            Flight::route('POST /supprimer-definitivement', [$adminController, 'deleteProductPermanently']);
+        });
         Flight::group('/produits', static function () use ($adminController): void {
             Flight::route('POST /ajouter', [$adminController, 'addProduct']);
             Flight::route('POST /modifier', [$adminController, 'updateProduct']);
             Flight::route('POST /supprimer', [$adminController, 'deleteProduct']);
-            Flight::route('POST /supprimer-definitivement', [$adminController, 'deleteProductPermanently']);
         });
 
         // Clients (les routes fixes doivent rester avant /@id)

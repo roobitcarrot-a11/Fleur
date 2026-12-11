@@ -205,6 +205,52 @@ final class AdminController extends BaseController
         ]);
     }
 
+    public function productTrash(): void
+    {
+        if (!$this->requireManager('/admin/corbeille')) {
+            return;
+        }
+
+        $search = $this->queryString('q');
+        $products = array_values(array_filter(
+            $this->productModel->loadDeleted(),
+            static fn(array $product): bool => $search === '' || stripos((string) $product['nom'], $search) !== false
+        ));
+        $total = count($products);
+        $totalPages = max(1, (int) ceil($total / self::PRODUCT_PAGE_SIZE));
+        $page = min(max(1, (int) ($this->queryString('page') ?: 1)), $totalPages);
+        $products = array_map(
+            fn(array $product): array => array_merge($product, [
+                'image_path' => $this->productImagePath($product['image_path']),
+            ]),
+            array_slice($products, ($page - 1) * self::PRODUCT_PAGE_SIZE, self::PRODUCT_PAGE_SIZE)
+        );
+
+        $this->renderPage('admin_corbeille', 'Corbeille des produits', [
+            'produits' => $products,
+            'search' => $search,
+            'page' => $page,
+            'totalPages' => $totalPages,
+            'totalProducts' => $total,
+            'isAdmin' => ($_SESSION['client']['role'] ?? '') === 'admin',
+        ]);
+    }
+
+    public function restoreProduct(): void
+    {
+        if (!$this->requireManager('/admin/corbeille') || !$this->requireCsrf('/admin/corbeille')) {
+            return;
+        }
+
+        $productId = $this->postPositiveInteger('produit_id');
+        if ($productId === null || !$this->productModel->restore($productId, $this->currentActorUserId())) {
+            $this->finishAction('error', 'Ce produit n’est plus présent dans la corbeille.', '/admin/corbeille');
+            return;
+        }
+
+        $this->finishAction('success', 'Le produit a été restauré dans le catalogue.', '/admin/corbeille');
+    }
+
     public function orderDetail(string $id): void
     {
         if (!$this->requireOrderStaff('/admin/commandes/' . rawurlencode($id))) {
@@ -560,28 +606,28 @@ final class AdminController extends BaseController
 
     public function deleteProductPermanently(): void
     {
-        if (!$this->requireAdmin('/admin/produits')) {
+        if (!$this->requireAdmin('/admin/corbeille')) {
             return;
         }
-        if (!$this->requireCsrf('/admin/produits')) {
+        if (!$this->requireCsrf('/admin/corbeille')) {
             return;
         }
 
         $productId = $this->postPositiveInteger('produit_id');
         if ($productId === null || $this->postString('confirmer_definitivement') !== 'oui') {
-            $this->finishAction('error', 'Confirmez la suppression définitive du produit.', '/admin/produits');
+            $this->finishAction('error', 'Confirmez la suppression définitive du produit.', '/admin/corbeille');
             return;
         }
 
-        $product = $this->productModel->findById($productId);
+        $product = $this->productModel->findDeletedById($productId);
         if ($product === null) {
-            $this->finishAction('error', 'Ce produit n’existe plus ou a déjà été retiré du catalogue.', '/admin/produits');
+            $this->finishAction('error', 'Ce produit n’est plus présent dans la corbeille.', '/admin/corbeille');
             return;
         }
         $actorId = $this->currentActorUserId();
 
         if (!$this->productModel->deletePermanently($productId, $actorId)) {
-            $this->finishAction('error', 'Le produit n’a pas pu être supprimé définitivement.', '/admin/produits');
+            $this->finishAction('error', 'Le produit n’a pas pu être supprimé définitivement.', '/admin/corbeille');
             return;
         }
 
@@ -593,14 +639,14 @@ final class AdminController extends BaseController
             $productId,
             (string) $product['nom'],   // ancienne valeur : ce qui permet de retrouver quel produit c'était
             null,
-            null
+            'Suppression définitive depuis la corbeille'
         );
 
         if ($product['image_path'] !== null) {
             $this->deleteProductImage((string) $product['image_path']);
         }
 
-        $this->finishAction('success', 'Le produit a été supprimé définitivement. Son historique et les lignes de commande sont conservés.', '/admin/produits');
+        $this->finishAction('success', 'Le produit a été supprimé définitivement. Cette action a été inscrite au journal d’audit.', '/admin/corbeille');
     }
 
     public function updateOrder(): void

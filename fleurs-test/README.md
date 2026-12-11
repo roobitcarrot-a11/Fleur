@@ -53,6 +53,7 @@ Le script SQL conserve les données existantes et ajoute les rôles, catégories
 - Inscription client : `/inscription`; création et connexion d’un compte membre : `/connexion`.
 - Administration des commandes : `/admin/commandes`; les employés peuvent saisir une commande depuis cet écran.
 - Gestion des produits : `/admin/produits`.
+- Corbeille des produits retirés : `/admin/corbeille` (gestionnaire et administrateur). La restauration est permise aux deux rôles ; la suppression définitive est réservée à l’administrateur et inscrite au journal d’audit.
 - Gestion des clients : `/admin/clients` (liste paginée, recherche, fiche, création, modification et suppression confirmée).
 - Gestion des comptes internes : `/admin/acces`, réservé aux administrateurs.
 - Le profil client permet la modification des informations et le changement de mot de passe après vérification de l’ancien mot de passe.

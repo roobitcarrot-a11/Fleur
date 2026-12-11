@@ -45,6 +45,8 @@ $currentPath = is_string($currentPath) ? $currentPath : '/';
             <?php if ($isManager): ?>
                 <a class="nav-link<?= str_starts_with($currentPath, '/admin/produits') ? ' is-active' : '' ?>"
                     href="/admin/produits">Produits et promotions</a>
+                <a class="nav-link<?= str_starts_with($currentPath, '/admin/corbeille') ? ' is-active' : '' ?>"
+                    href="/admin/corbeille">Corbeille</a>
                 <a class="nav-link<?= str_starts_with($currentPath, '/admin/clients') ? ' is-active' : '' ?>"
                     href="/admin/clients">Clients</a>
             <?php endif; ?>

@@ -21,6 +21,39 @@ class ProductModel
 
         return array_map(fn(array $product) => $this->format($product), $statement->fetchAll());
     }
+
+    public function loadDeleted(): array
+    {
+        $statement = $this->pdo->query(
+            'SELECT p.id_produit AS id, p.nom, LOWER(c.code) AS type, p.prix,
+                    p.promo, p.stock, p.image_path, p.description, p.deleted_at
+             FROM produit AS p
+             INNER JOIN categorie AS c ON c.id_categorie = p.id_categorie
+             WHERE p.deleted_at IS NOT NULL
+             ORDER BY p.deleted_at DESC, p.id_produit DESC'
+        );
+
+        return array_map(fn(array $product): array => array_merge(
+            $this->format($product), ['deleted_at' => (string) $product['deleted_at']]
+        ), $statement->fetchAll());
+    }
+
+    public function findDeletedById(int $id): ?array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT p.id_produit AS id, p.nom, LOWER(c.code) AS type, p.prix,
+                    p.promo, p.stock, p.image_path, p.description, p.deleted_at
+             FROM produit AS p
+             INNER JOIN categorie AS c ON c.id_categorie = p.id_categorie
+             WHERE p.id_produit = :id AND p.deleted_at IS NOT NULL LIMIT 1'
+        );
+        $statement->execute(['id' => $id]);
+        $product = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $product === false ? null : array_merge(
+            $this->format($product), ['deleted_at' => (string) $product['deleted_at']]
+        );
+    }
     public function deactivate(int $productId): void
     {
         $statement = $this->pdo->prepare(
@@ -163,12 +196,35 @@ class ProductModel
         }
     }
 
+    public function restore(int $id, ?int $actorUserId = null): bool
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $statement = $this->pdo->prepare(
+                'UPDATE produit SET actif = 1, deleted_at = NULL, date_modification = CURRENT_TIMESTAMP
+                 WHERE id_produit = :id AND deleted_at IS NOT NULL'
+            );
+            $statement->execute(['id' => $id]);
+            $restored = $statement->rowCount() > 0;
+            if ($restored) {
+                $this->recordHistory($id, 'REACTIVATION', $actorUserId);
+            }
+            $this->pdo->commit();
+            return $restored;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
     public function deletePermanently(int $id, ?int $actorUserId = null): bool
     {
         $this->pdo->beginTransaction();
         try {
             $exists = $this->pdo->prepare(
-                'SELECT 1 FROM produit WHERE id_produit = :id AND actif = 1 AND deleted_at IS NULL'
+                'SELECT 1 FROM produit WHERE id_produit = :id AND deleted_at IS NOT NULL'
             );
             $exists->execute(['id' => $id]);
             if ($exists->fetchColumn() === false) {
