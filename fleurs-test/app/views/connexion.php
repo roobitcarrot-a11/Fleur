@@ -19,6 +19,7 @@
     </form>
 
     <p class="account-prompt">Nouveau client ? <a href="/inscription">Créer un compte</a></p>
+    <p class="account-prompt"><a href="/mot-de-passe-oublie">Mot de passe oublié ?</a></p>
 
     <aside class="demo-hint">
         <p>Les comptes de l’équipe sont créés par un administrateur. Les mots de passe ne sont jamais affichés.</p>

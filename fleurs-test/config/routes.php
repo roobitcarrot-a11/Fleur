@@ -49,4 +49,8 @@ return static function (
     Flight::route('GET /admin/acces', [$adminAccessController, 'index']);
     Flight::route('POST /admin/acces/ajouter', [$adminAccessController, 'create']);
     Flight::route('POST /admin/acces/role', [$adminAccessController, 'updateRole']);
+    Flight::route('GET /mot-de-passe-oublie', [$clientController, 'forgotPasswordForm']);
+    Flight::route('POST /mot-de-passe-oublie', [$clientController, 'sendResetLink']);
+    Flight::route('GET /reinitialiser-mot-de-passe', [$clientController, 'resetPasswordForm']);
+    Flight::route('POST /reinitialiser-mot-de-passe', [$clientController, 'resetPassword']);
 };

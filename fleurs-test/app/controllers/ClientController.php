@@ -694,4 +694,116 @@ final class ClientController extends BaseController
             default => '/',
         };
     }
+
+    public function forgotPasswordForm(): void
+    {
+        if ($this->currentClient() !== null) {
+            Flight::redirect($this->homeForRole($this->currentClient()['role']), 303);
+            return;
+        }
+
+        $this->renderPage('mot_de_passe_oublie', 'Mot de passe oublié', [
+            'oldInput' => $this->consumeOldInput(),
+        ]);
+    }
+
+    public function sendResetLink(): void
+    {
+        if (!$this->requireCsrf('/mot-de-passe-oublie')) {
+            return;
+        }
+
+        $email = strtolower($this->postString('email'));
+        $genericMessage = 'Si un compte est associé à cette adresse e-mail, un lien de réinitialisation vient d\'être envoyé.';
+
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            $this->setFlash(
+                'error',
+                'Saisissez une adresse e-mail valide.',
+                ['email' => $email],
+                ['email' => 'Adresse e-mail invalide.']
+            );
+            Flight::redirect('/mot-de-passe-oublie', 303);
+            return;
+        }
+
+        $user = $this->userModel->findByEmail($email);
+        if ($user !== null) {
+            $rawToken = $this->passwordResetModel->createTokenForUser((int) $user['id']);
+            if ($rawToken !== null) {
+                $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+                $host = $_SERVER['HTTP_HOST'] ?? 'localhost:8000';
+                $resetUrl = $scheme . '://' . $host . '/reinitialiser-mot-de-passe?token=' . urlencode($rawToken);
+
+                $logDir = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'logs';
+                if (!is_dir($logDir)) {
+                    mkdir($logDir, 0777, true);
+                }
+                $entry = sprintf(
+                    "[%s] TO: %s | RESET_URL: %s | EXPIRES_IN: 30min\n",
+                    gmdate('Y-m-d H:i:s'),
+                    $email,
+                    $resetUrl
+                );
+                file_put_contents($logDir . DIRECTORY_SEPARATOR . 'mails.log', $entry, FILE_APPEND | LOCK_EX);
+            }
+        }
+
+        $this->setFlash('success', $genericMessage);
+        Flight::redirect('/mot-de-passe-oublie', 303);
+    }
+
+    public function resetPasswordForm(): void
+    {
+        $token = $this->queryString('token'); // ou $_GET['token'] si queryString n'existe pas dans BaseController
+        $valid = $this->passwordResetModel->findValidToken($token);
+
+        if ($valid === null) {
+            $this->setFlash('error', 'Ce lien de réinitialisation est invalide, expiré ou déjà utilisé.');
+            Flight::redirect('/mot-de-passe-oublie', 303);
+            return;
+        }
+
+        $this->renderPage('reinitialiser_mot_de_passe', 'Nouveau mot de passe', [
+            'token' => $token,
+            'email' => (string) $valid['email'],
+            'oldInput' => $this->consumeOldInput(),
+        ]);
+    }
+
+    public function resetPassword(): void
+    {
+        $token = $this->postRawString('token');
+        if (!$this->requireCsrf('/reinitialiser-mot-de-passe?token=' . urlencode($token))) {
+            return;
+        }
+
+        $password = $this->postRawString('mot_de_passe');
+        $confirmation = $this->postRawString('confirmation_mot_de_passe');
+
+        $errors = [];
+        if (strlen($password) < 8 || strlen($password) > 72) {
+            $errors['mot_de_passe'] = 'Le mot de passe doit contenir 8 à 72 octets.';
+        }
+        if ($password !== $confirmation) {
+            $errors['confirmation_mot_de_passe'] = 'Les deux mots de passe ne correspondent pas.';
+        }
+
+        if ($errors !== []) {
+            $this->setFlash('error', 'Vérifiez les champs du nouveau mot de passe.', [], $errors);
+            Flight::redirect('/reinitialiser-mot-de-passe?token=' . urlencode($token), 303);
+            return;
+        }
+
+        $hash = password_hash($password, PASSWORD_DEFAULT);
+        if (!$this->passwordResetModel->consumeTokenAndUpdatePassword($token, $hash)) {
+            $this->setFlash('error', 'Ce lien de réinitialisation est invalide, expiré ou déjà utilisé.');
+            Flight::redirect('/mot-de-passe-oublie', 303);
+            return;
+        }
+
+        $this->setFlash('success', 'Votre mot de passe a été mis à jour. Vous pouvez maintenant vous connecter.');
+        Flight::redirect('/connexion', 303);
+    }
 }
+
