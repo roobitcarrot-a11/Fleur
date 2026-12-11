@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 class ProductModel
 {
-    public function __construct(protected PDO $pdo) {}
+    public function __construct(protected PDO $pdo)
+    {
+    }
 
     public function loadActive(): array
     {
@@ -17,9 +19,17 @@ class ProductModel
              ORDER BY p.id_produit'
         );
 
-        return array_map(fn (array $product) => $this->format($product), $statement->fetchAll());
+        return array_map(fn(array $product) => $this->format($product), $statement->fetchAll());
     }
-
+    public function deactivate(int $productId): void
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE produit
+         SET actif = 0, deleted_at = CURRENT_TIMESTAMP, date_modification = CURRENT_TIMESTAMP
+         WHERE id_produit = :id'
+        );
+        $statement->execute(['id' => $productId]);
+    }
     public function findById(int $id): ?array
     {
         $statement = $this->pdo->prepare(
@@ -60,7 +70,7 @@ class ProductModel
         );
         $statement->execute($parameters);
 
-        return array_map(fn (array $product) => $this->format($product), $statement->fetchAll());
+        return array_map(fn(array $product) => $this->format($product), $statement->fetchAll());
     }
 
     public function create(string $name, string $type, float $price, int $promo, int $stock, ?string $imagePath, string $description, ?int $actorUserId = null): bool
@@ -73,8 +83,12 @@ class ProductModel
                          :nom, :prix, :promo, :stock, :image_path, :description)'
             );
             $statement->execute([
-                'type' => strtolower($type), 'nom' => $name, 'prix' => $price, 'promo' => $promo,
-                'stock' => $stock, 'image_path' => $imagePath,
+                'type' => strtolower($type),
+                'nom' => $name,
+                'prix' => $price,
+                'promo' => $promo,
+                'stock' => $stock,
+                'image_path' => $imagePath,
                 'description' => $description === '' ? null : $description,
             ]);
             $this->recordHistory((int) $this->pdo->lastInsertId(), 'CREATION', $actorUserId);
@@ -102,8 +116,13 @@ class ProductModel
                  WHERE id_produit = :id AND actif = 1 AND deleted_at IS NULL'
             );
             $statement->execute([
-                'id' => $id, 'nom' => $name, 'type' => strtolower($type), 'prix' => $price,
-                'promo' => $promo, 'stock' => $stock, 'image_path' => $imagePath,
+                'id' => $id,
+                'nom' => $name,
+                'type' => strtolower($type),
+                'prix' => $price,
+                'promo' => $promo,
+                'stock' => $stock,
+                'image_path' => $imagePath,
                 'description' => $description === '' ? null : $description,
             ]);
             $updated = $statement->rowCount() > 0;
@@ -195,10 +214,14 @@ class ProductModel
         $promo = (int) $product['promo'];
 
         return [
-            'id' => (int) $product['id'], 'nom' => (string) $product['nom'],
-            'type' => (string) $product['type'], 'prix' => $price, 'promo' => $promo,
+            'id' => (int) $product['id'],
+            'nom' => (string) $product['nom'],
+            'type' => (string) $product['type'],
+            'prix' => $price,
+            'promo' => $promo,
             'prix_final' => round($price * (1 - $promo / 100), 2),
-            'stock' => (int) $product['stock'], 'image_path' => $product['image_path'],
+            'stock' => (int) $product['stock'],
+            'image_path' => $product['image_path'],
             'description' => $product['description'] === null ? '' : (string) $product['description'],
         ];
     }

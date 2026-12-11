@@ -22,12 +22,13 @@ final class AdminController extends BaseController
         $this->userModel = new UserModel($pdo);
         $this->productModel = new ProductModel($pdo);
         $this->orderModel = new OrderModel($pdo, $config['paths']['orders'] ?? 'orders.json');
+        $this->auditLog = new AuditLogModel($pdo);
     }
 
     private UserModel $userModel;
     private ProductModel $productModel;
     private OrderModel $orderModel;
-
+    private AuditLogModel $auditLog;
     public function dashboard(): void
     {
         if (!$this->requireManager('/admin')) {
@@ -476,10 +477,28 @@ final class AdminController extends BaseController
 
         $product = $this->productModel->findById($productId);
 
-        if ($product === null) {
+        $actorId = filter_var($_SESSION['client']['id'] ?? null, FILTER_VALIDATE_INT);
+        $actorId = $actorId === false ? null : (int) $actorId;
+
+        // delete() gère sa propre transaction et écrit déjà dans historique_produit.
+        if (!$this->productModel->delete($productId, $actorId)) {
             $this->finishAction('error', 'Ce produit n\u2019existe plus dans le catalogue.', '/admin/produits');
             return;
         }
+
+        $this->auditLog->log(
+            'SUPPRESSION_LOGIQUE',
+            $actorId,
+            null,
+            'produit',
+            $productId,
+            'actif=1',
+            'actif=0',
+            (string) $product['nom']
+        );
+
+        // L'image n'est plus supprimée : le produit peut être réactivé.
+        $this->finishAction('success', 'Le produit a été retiré du catalogue.', '/admin/produits');
 
         $this->productModel->delete($productId, $this->currentActorUserId());
 
@@ -506,11 +525,23 @@ final class AdminController extends BaseController
             $this->finishAction('error', 'Ce produit n’existe plus ou a déjà été retiré du catalogue.', '/admin/produits');
             return;
         }
+        $actorId = $this->currentActorUserId();
 
-        if (!$this->productModel->deletePermanently($productId, $this->currentActorUserId())) {
+        if (!$this->productModel->deletePermanently($productId, $actorId)) {
             $this->finishAction('error', 'Le produit n’a pas pu être supprimé définitivement.', '/admin/produits');
             return;
         }
+
+        $this->auditLog->log(
+            'SUPPRESSION_DEFINITIVE',
+            $actorId,
+            null,
+            'produit',
+            $productId,
+            (string) $product['nom'],   // ancienne valeur : ce qui permet de retrouver quel produit c'était
+            null,
+            null
+        );
 
         if ($product['image_path'] !== null) {
             $this->deleteProductImage((string) $product['image_path']);
