@@ -53,4 +53,6 @@ return static function (
     Flight::route('POST /mot-de-passe-oublie', [$clientController, 'sendResetLink']);
     Flight::route('GET /reinitialiser-mot-de-passe', [$clientController, 'resetPasswordForm']);
     Flight::route('POST /reinitialiser-mot-de-passe', [$clientController, 'resetPassword']);
+    Flight::route('GET /verifier-email', [$clientController, 'verifyEmail']);
+    Flight::route('POST /renvoyer-verification', [$clientController, 'resendVerification']);
 };

@@ -10,11 +10,87 @@ final class ClientController extends BaseController
         $this->userModel = new UserModel($pdo);
         $this->cartModel = new CartModel();
         $this->productModel = new ProductModel($pdo);
+        $this->emailVerificationModel = new EmailVerificationModel($pdo);
+        $this->passwordResetModel = new PasswordResetModel($pdo);
     }
 
     private UserModel $userModel;
     private CartModel $cartModel;
     private ProductModel $productModel;
+    private EmailVerificationModel $emailVerificationModel;
+    private PasswordResetModel $passwordResetModel;
+
+    private function sendVerificationMail(int $userId, string $targetEmail, string $purpose): void
+    {
+        $rawToken = $this->emailVerificationModel->createToken($userId, $targetEmail, $purpose);
+        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $host = $_SERVER['HTTP_HOST'] ?? 'localhost:8000';
+        $verifyUrl = $scheme . '://' . $host . '/verifier-email?token=' . urlencode($rawToken);
+
+        $logDir = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'logs';
+        if (!is_dir($logDir)) {
+            mkdir($logDir, 0777, true);
+        }
+
+        $entry = sprintf(
+            "[%s] TO: %s | PURPOSE: %s | VERIFY_URL: %s\n",
+            gmdate('Y-m-d H:i:s'),
+            $targetEmail,
+            $purpose,
+            $verifyUrl
+        );
+        file_put_contents($logDir . DIRECTORY_SEPARATOR . 'mails.log', $entry, FILE_APPEND | LOCK_EX);
+    }
+
+    public function verifyEmail(): void
+    {
+        $token = is_string($_GET['token'] ?? null) ? trim($_GET['token']) : '';
+        $verified = $this->emailVerificationModel->verifyToken($token);
+
+        if ($verified === null) {
+            $this->setFlash('error', 'Ce lien de vérification est invalide ou a expiré.');
+            Flight::redirect('/connexion', 303);
+            return;
+        }
+
+        if (
+            isset($_SESSION['client']['id'])
+            && (int) $_SESSION['client']['id'] === (int) $verified['utilisateur_id']
+        ) {
+            if ($verified['purpose'] === 'change_email') {
+                $_SESSION['client']['email'] = (string) $verified['target_email'];
+            }
+            $_SESSION['client']['email_verified'] = true;
+        }
+
+        $this->setFlash('success', 'Votre adresse e-mail est maintenant vérifiée.');
+        Flight::redirect('/profil', 303);
+    }
+
+    public function resendVerification(): void
+    {
+        if (!$this->requireCsrf('/profil')) {
+            return;
+        }
+
+        $client = $this->authenticatedIdentity();
+        if (!is_array($client) || !isset($client['id'], $client['email'])) {
+            $this->setFlash('error', 'Connectez-vous pour renvoyer le lien de vérification.');
+            Flight::redirect('/connexion', 303);
+            return;
+        }
+
+        $user = $this->userModel->findById((int) $client['id']);
+        if ($user === null) {
+            $this->setFlash('error', 'Compte introuvable.');
+            Flight::redirect('/connexion', 303);
+            return;
+        }
+
+        $this->sendVerificationMail((int) $user['id'], (string) $user['email'], 'register');
+        $this->setFlash('success', 'Un nouveau lien de vérification a été envoyé.');
+        Flight::redirect('/profil', 303);
+    }
 
     private function currentClient(): ?array
     {
