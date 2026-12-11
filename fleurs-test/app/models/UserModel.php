@@ -11,10 +11,13 @@ final class UserModel
     public function findByEmail(string $email): ?array
     {
         $statement = $this->pdo->prepare(
-            'SELECT id, nom, email, telephone, adresse_livraison,
-                    mot_de_passe, role
-             FROM utilisateurs
-             WHERE email = :email AND deleted_at IS NULL
+            'SELECT u.id_utilisateur AS id, u.nom, u.email, u.telephone,
+                    u.adresse_livraison, u.mot_de_passe, LOWER(r.code) AS role,
+                    c.id_client AS client_id
+             FROM utilisateur AS u
+             INNER JOIN role AS r ON r.id_role = u.id_role
+             LEFT JOIN client AS c ON c.id_utilisateur = u.id_utilisateur
+             WHERE u.email = :email
              LIMIT 1'
         );
         $statement->execute(['email' => $email]);
@@ -173,8 +176,8 @@ final class UserModel
             'telephone' => (string) $data['telephone'],
             'adresse_livraison' => (string) $data['adresse_livraison'],
             'mot_de_passe' => (string) $data['mot_de_passe'],
-            'role' => (string) $data['role'],
-            'client_id' => in_array($data['role'], ['client', 'utilisateur'], true) ? (int) $data['id'] : null,
+            'role' => strtolower((string) $data['role']),
+            'client_id' => isset($data['client_id']) ? (int) $data['client_id'] : null,
         ];
     }
 }

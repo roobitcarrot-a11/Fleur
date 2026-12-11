@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
-$databasePath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'petal.db';
+$databasePath = dirname(__DIR__)
+    . DIRECTORY_SEPARATOR . 'database'
+    . DIRECTORY_SEPARATOR . 'petal.db';
+$databaseAlreadyExists = is_file($databasePath);
 $databaseDirectory = dirname($databasePath);
 
 if (!is_dir($databaseDirectory) || !is_writable($databaseDirectory)) {
@@ -21,12 +24,14 @@ if (!($pdo instanceof PDO)) {
     ]);
 
     $pdo->exec('PRAGMA foreign_keys = ON');
-    $schemaPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'database' . DIRECTORY_SEPARATOR . 'Schema.sql';
-    $schema = file_get_contents($schemaPath);
-    if ($schema === false) {
-        throw new RuntimeException('Le schéma SQLite est introuvable.');
+    if (!$databaseAlreadyExists) {
+        $schemaPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'database' . DIRECTORY_SEPARATOR . 'Schema.sql';
+        $schema = file_get_contents($schemaPath);
+        if ($schema === false) {
+            throw new RuntimeException('Le schéma SQLite est introuvable.');
+        }
+        $pdo->exec($schema);
     }
-    $pdo->exec($schema);
 
     if ((int) $pdo->query('PRAGMA foreign_keys')->fetchColumn() !== 1) {
         throw new RuntimeException('Les clés étrangères SQLite ne sont pas activées.');
