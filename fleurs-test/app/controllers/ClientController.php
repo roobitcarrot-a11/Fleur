@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 final class ClientController extends BaseController
 {
+    private UserModel $userModel;
+    private CartModel $cartModel;
+    private ProductModel $productModel;
+    private EmailVerificationModel $emailVerificationModel;
+    private PasswordResetModel $passwordResetModel;
+
     public function __construct(array $config, PDO $pdo)
     {
         parent::__construct($config, $pdo);
@@ -13,12 +19,6 @@ final class ClientController extends BaseController
         $this->emailVerificationModel = new EmailVerificationModel($pdo);
         $this->passwordResetModel = new PasswordResetModel($pdo);
     }
-
-    private UserModel $userModel;
-    private CartModel $cartModel;
-    private ProductModel $productModel;
-    private EmailVerificationModel $emailVerificationModel;
-    private PasswordResetModel $passwordResetModel;
 
     private function sendVerificationMail(int $userId, string $targetEmail, string $purpose): void
     {
@@ -97,6 +97,21 @@ final class ClientController extends BaseController
         $client = $_SESSION['client'] ?? null;
 
         return is_array($client) && isset($client['id'], $client['email'], $client['role']) ? $client : null;
+    }
+
+    private function ensureVerifiedEmailForOrder(int $userId): bool
+    {
+        if ($this->emailVerificationModel->isUserEmailVerified($userId)) {
+            return true;
+        }
+
+        $this->setFlash(
+            'error',
+            'Veuillez vérifier votre adresse e-mail avant de valider une commande (consultez les logs e-mail ou demandez un renvoi depuis votre profil).'
+        );
+        Flight::redirect('/profil', 303);
+
+        return false;
     }
 
     public function registerForm(): void
@@ -181,7 +196,12 @@ final class ClientController extends BaseController
             throw $exception;
         }
 
-        $this->setFlash('success', 'Votre compte client est créé. Vous pouvez maintenant vous connecter.');
+        $createdUser = $this->userModel->findByEmail($email);
+        if ($createdUser !== null) {
+            $this->sendVerificationMail((int) $createdUser['id'], $email, 'register');
+        }
+
+        $this->setFlash('success', 'Votre compte client est créé. Vérifiez votre adresse e-mail via le lien envoyé avant de commander.');
         Flight::redirect('/connexion', 303);
     }
 
@@ -440,6 +460,11 @@ final class ClientController extends BaseController
             return;
         }
 
+        $client = $this->currentClient();
+        if ($client === null || !$this->ensureVerifiedEmailForOrder((int) $client['id'])) {
+            return;
+        }
+
         $articles = $this->checkoutItems();
         if ($articles === [] || $this->hasUnavailableProducts($articles)) {
             $this->setFlash('info', 'Votre panier est vide ou contient un produit indisponible.');
@@ -450,7 +475,7 @@ final class ClientController extends BaseController
         $this->renderPage('commande', 'Valider ma commande', [
             'articles' => $articles,
             'total' => $this->itemsTotal($articles),
-            'client' => $this->currentClient(),
+            'client' => $client,
             'oldInput' => $this->consumeOldInput(),
         ]);
     }
@@ -461,6 +486,11 @@ final class ClientController extends BaseController
             return;
         }
         if (!$this->requireClient('/commande')) {
+            return;
+        }
+
+        $client = $this->currentClient();
+        if ($client === null || !$this->ensureVerifiedEmailForOrder((int) $client['id'])) {
             return;
         }
 
@@ -497,8 +527,7 @@ final class ClientController extends BaseController
             return;
         }
 
-        $client = $this->currentClient();
-        if ($client === null || trim((string) ($client['adresse'] ?? '')) === '') {
+        if (trim((string) ($client['adresse'] ?? '')) === '') {
             $this->setFlash('error', 'Ajoutez une adresse de livraison dans votre profil avant de commander.');
             Flight::redirect('/profil', 303);
             return;
@@ -579,7 +608,7 @@ final class ClientController extends BaseController
         $client = $this->currentClient();
         $clientId = filter_var($client['id'] ?? null, FILTER_VALIDATE_INT);
         $accountStatement = $this->pdo->prepare(
-            'SELECT mot_de_passe FROM utilisateurs
+            'SELECT email, mot_de_passe, email_verified_at FROM utilisateurs
              WHERE id = :id AND deleted_at IS NULL LIMIT 1'
         );
         $accountStatement->execute(['id' => $clientId === false ? 0 : $clientId]);
@@ -632,6 +661,26 @@ final class ClientController extends BaseController
             $passwordHash = password_hash($newPassword, PASSWORD_DEFAULT);
         }
 
+        $currentEmail = strtolower((string) $account['email']);
+        $emailToSave = $currentEmail;
+        $emailChangeRequested = false;
+
+        if ($email !== $currentEmail) {
+            $existingUser = $this->userModel->findByEmail($email);
+            if ($existingUser !== null && (int) $existingUser['id'] !== (int) $clientId) {
+                $this->setFlash(
+                    'error',
+                    'Cette adresse e-mail est déjà associée à un compte.',
+                    $oldInput,
+                    ['email' => 'Cette adresse e-mail est déjà utilisée.']
+                );
+                Flight::redirect($returnTo, 303);
+                return;
+            }
+            $emailChangeRequested = true;
+            $this->sendVerificationMail((int) $clientId, $email, 'change_email');
+        }
+
         $updateStatement = $this->pdo->prepare(
             'UPDATE utilisateurs
              SET nom = :nom, email = :email, telephone = :telephone,
@@ -642,7 +691,7 @@ final class ClientController extends BaseController
         try {
             $updateStatement->execute([
                 'nom' => $name,
-                'email' => $email,
+                'email' => $emailToSave,
                 'telephone' => $contact,
                 'adresse' => $address,
                 'mot_de_passe' => $passwordHash,
@@ -658,10 +707,18 @@ final class ClientController extends BaseController
         }
 
         $_SESSION['client']['nom'] = $name;
-        $_SESSION['client']['email'] = $email;
+        $_SESSION['client']['email'] = $emailToSave;
         $_SESSION['client']['contact'] = $contact;
         $_SESSION['client']['adresse'] = $address;
-        $this->setFlash('success', 'Votre profil a été mis à jour.');
+
+        if ($emailChangeRequested) {
+            $this->setFlash(
+                'info',
+                'Votre profil a été mis à jour. Votre adresse actuelle reste active jusqu\'à confirmation du lien envoyé à ' . $email . '.'
+            );
+        } else {
+            $this->setFlash('success', 'Votre profil a été mis à jour.');
+        }
         Flight::redirect($returnTo, 303);
     }
 
@@ -734,6 +791,7 @@ final class ClientController extends BaseController
             'client' => $client,
             'commandes' => $orders,
             'showOrders' => $showOrders,
+            'emailVerified' => $this->emailVerificationModel->isUserEmailVerified((int) $client['id']),
             'oldInput' => $this->consumeOldInput(),
         ]);
     }
@@ -831,7 +889,7 @@ final class ClientController extends BaseController
 
     public function resetPasswordForm(): void
     {
-        $token = $this->queryString('token'); // ou $_GET['token'] si queryString n'existe pas dans BaseController
+        $token = is_string($_GET['token'] ?? null) ? trim($_GET['token']) : '';
         $valid = $this->passwordResetModel->findValidToken($token);
 
         if ($valid === null) {
@@ -882,4 +940,3 @@ final class ClientController extends BaseController
         Flight::redirect('/connexion', 303);
     }
 }
-
