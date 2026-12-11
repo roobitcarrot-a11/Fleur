@@ -10,6 +10,18 @@
     <p>Connecté(e) en tant que <strong><?= htmlspecialchars($client['email'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></strong></p>
 </section>
 
+<section class="account-status">
+    <?php if (!empty($emailVerified)): ?>
+        <p class="badge-success">Adresse e-mail vérifiée.</p>
+    <?php else: ?>
+        <p class="badge-warning">Adresse e-mail non vérifiée — la validation de commande est bloquée tant que vous n'avez pas cliqué sur le lien reçu.</p>
+        <form action="/renvoyer-verification" method="post" class="inline-form">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
+            <button type="submit" class="button-link">Renvoyer le lien de vérification</button>
+        </form>
+    <?php endif; ?>
+</section>
+
 <section class="form-panel profile-panel">
     <h2>Informations personnelles et livraison</h2>
     <p>L’adresse de livraison est obligatoire : Tiana Petals est une boutique en ligne sans boutique physique.</p>
@@ -38,8 +50,7 @@
         </fieldset>
         <button type="submit" class="button-link">Enregistrer mon profil</button>
     </form>
-    <button type="submit" class="button-link">Enregistrer mon profil</button>
-    </form>
+
     <form action="/deconnexion" method="post" class="logout-form">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
         <button type="submit" class="button-link">Se déconnecter</button>
@@ -54,7 +65,7 @@
         </div>
         <div class="dashboard-summary">
             <p><strong><?= count($commandes) ?></strong><span>commande(s)</span></p>
-        <p><strong><?= array_sum(array_map(static fn (array $order): float => (float) $order['total'], $commandes)) ?> Ariary</strong><span>montant cumulé</span></p>
+            <p><strong><?= array_sum(array_map(static fn (array $order): float => (float) $order['total'], $commandes)) ?> Ariary</strong><span>montant cumulé</span></p>
         </div>
 
         <?php if ($commandes === []): ?>
