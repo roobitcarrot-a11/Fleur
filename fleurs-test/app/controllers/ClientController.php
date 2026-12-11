@@ -10,12 +10,15 @@ final class ClientController extends BaseController
         $this->userModel = new UserModel($pdo);
         $this->cartModel = new CartModel();
         $this->productModel = new ProductModel($pdo);
+        $this->auditLog = new AuditLogModel($pdo);
     }
+
 
     private UserModel $userModel;
     private CartModel $cartModel;
     private ProductModel $productModel;
 
+    private AuditLogModel $auditLog;
     private function currentClient(): ?array
     {
         $client = $_SESSION['client'] ?? null;
@@ -142,6 +145,17 @@ final class ClientController extends BaseController
             Flight::redirect($this->safeLocalPath($destination), 303);
             return;
         }
+
+        $this->auditLog->log(
+            'CONNEXION_ECHOUEE',
+            null,                                           
+            mb_substr($email, 0, 180),                      
+            is_array($account) ? 'utilisateur' : null,      
+            is_array($account) ? (int) $account['id'] : null,
+            null,
+            null,
+            is_array($account) ? 'mot_de_passe_incorrect' : 'email_inconnu'
+        );
 
         $this->setFlash('error', 'Adresse e-mail ou mot de passe incorrect.', ['email' => $email]);
         Flight::redirect('/connexion', 303);
@@ -570,24 +584,28 @@ final class ClientController extends BaseController
         ) {
             $product = $this->productModel->findById($directPurchase['produit_id']);
             if ($product === null) {
-                return [[
-                    'produit_id' => $directPurchase['produit_id'],
-                    'produit' => null,
-                    'quantite' => $directPurchase['quantite'],
-                    'prix_unitaire' => 0.0,
-                    'sous_total' => 0.0,
-                ]];
+                return [
+                    [
+                        'produit_id' => $directPurchase['produit_id'],
+                        'produit' => null,
+                        'quantite' => $directPurchase['quantite'],
+                        'prix_unitaire' => 0.0,
+                        'sous_total' => 0.0,
+                    ]
+                ];
             }
 
             $unitPrice = (float) $product['prix_final'];
-            return [[
-                'produit_id' => $directPurchase['produit_id'],
-                'nom' => (string) $product['nom'],
-                'produit' => $product,
-                'quantite' => $directPurchase['quantite'],
-                'prix_unitaire' => $unitPrice,
-                'sous_total' => round($unitPrice * $directPurchase['quantite'], 2),
-            ]];
+            return [
+                [
+                    'produit_id' => $directPurchase['produit_id'],
+                    'nom' => (string) $product['nom'],
+                    'produit' => $product,
+                    'quantite' => $directPurchase['quantite'],
+                    'prix_unitaire' => $unitPrice,
+                    'sous_total' => round($unitPrice * $directPurchase['quantite'], 2),
+                ]
+            ];
         }
 
         $items = [];
@@ -624,12 +642,12 @@ final class ClientController extends BaseController
 
             $allOrders = $orderModel->listAll('client');
 
-            $clientOrders = array_filter($allOrders, fn ($order) => (int) ($order['client_id'] ?? 0) === (int) $client['id']);
+            $clientOrders = array_filter($allOrders, fn($order) => (int) ($order['client_id'] ?? 0) === (int) $client['id']);
 
             $orders = array_values($clientOrders);
             usort(
                 $orders,
-                static fn (array $left, array $right): int =>
+                static fn(array $left, array $right): int =>
                     (strtotime((string) ($right['created_at'] ?? '')) ?: 0)
                     <=> (strtotime((string) ($left['created_at'] ?? '')) ?: 0)
             );
