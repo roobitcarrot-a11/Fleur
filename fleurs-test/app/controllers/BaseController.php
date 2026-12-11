@@ -205,7 +205,7 @@ abstract class BaseController
 
         $statement = $this->pdo->prepare(
             'SELECT u.id_utilisateur AS id, u.nom, u.email, u.telephone,
-                    u.adresse_livraison, LOWER(r.code) AS role
+                    u.adresse_livraison, u.email_verified_at, LOWER(r.code) AS role
              FROM utilisateur AS u
              INNER JOIN role AS r ON r.id_role = u.id_role
              WHERE u.id_utilisateur = :id
@@ -214,6 +214,11 @@ abstract class BaseController
         $statement->execute(['id' => $userId]);
         $user = $statement->fetch();
         if ($user === false || !hash_equals((string) $user['email'], $sessionUser['email'])) {
+            unset($_SESSION['client']);
+            return null;
+        }
+
+        if (strtolower((string) $user['role']) === 'client' && $user['email_verified_at'] === null) {
             unset($_SESSION['client']);
             return null;
         }

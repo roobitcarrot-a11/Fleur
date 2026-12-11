@@ -10,7 +10,7 @@ class UserModel
     {
         $statement = $this->pdo->prepare(
             'SELECT u.id_utilisateur AS id, u.nom, u.email, u.telephone,
-                    u.adresse_livraison, u.mot_de_passe, LOWER(r.code) AS role,
+                    u.adresse_livraison, u.mot_de_passe, u.email_verified_at, LOWER(r.code) AS role,
                     c.id_client AS client_id
              FROM utilisateur AS u
              INNER JOIN role AS r ON r.id_role = u.id_role
@@ -28,7 +28,7 @@ class UserModel
     {
         $statement = $this->pdo->prepare(
             'SELECT u.id_utilisateur AS id, u.nom, u.email, u.telephone,
-                    u.adresse_livraison, u.mot_de_passe, LOWER(r.code) AS role,
+                    u.adresse_livraison, u.mot_de_passe, u.email_verified_at, LOWER(r.code) AS role,
                     c.id_client AS client_id
              FROM utilisateur AS u
              INNER JOIN role AS r ON r.id_role = u.id_role
@@ -211,6 +211,7 @@ class UserModel
             'telephone' => (string) $data['telephone'],
             'adresse_livraison' => (string) $data['adresse_livraison'],
             'mot_de_passe' => (string) ($data['mot_de_passe'] ?? ''),
+            'email_verified_at' => $data['email_verified_at'] ?? null,
             'role' => strtolower((string) $data['role']),
             'client_id' => isset($data['client_id']) && $data['client_id'] !== null ? (int) $data['client_id'] : null,
         ];

@@ -37,6 +37,24 @@
     </form>
 </section>
 
+<section class="form-panel narrow-panel">
+    <h2>Changer mon adresse e-mail</h2>
+    <p>Adresse actuelle : <strong><?= htmlspecialchars($client['email'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></strong></p>
+    <p>La nouvelle adresse ne remplacera celle-ci qu’après confirmation du lien reçu. Le lien expire après 24 heures.</p>
+    <?php if (isset($developmentEmailChangeUrl) && is_string($developmentEmailChangeUrl)): ?>
+        <aside class="demo-hint">
+            <p>Environnement local : ouvrez ce lien pour confirmer la nouvelle adresse.</p>
+            <a class="button-link" href="<?= htmlspecialchars($developmentEmailChangeUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">Confirmer la nouvelle adresse</a>
+        </aside>
+    <?php endif; ?>
+    <form action="/profil/email" method="post" class="stacked-form">
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
+        <label for="nouvelle_adresse_email">Nouvelle adresse e-mail</label>
+        <input id="nouvelle_adresse_email" type="email" name="nouvelle_adresse_email" maxlength="180" autocomplete="email" required>
+        <button type="submit" class="button-link">Envoyer le lien de confirmation</button>
+    </form>
+</section>
+
 <?php if ($showOrders): ?>
     <section class="orders-section">
         <div class="page-heading">

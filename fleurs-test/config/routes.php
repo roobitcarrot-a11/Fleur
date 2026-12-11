@@ -25,6 +25,9 @@ return static function (
     Flight::route('POST /reinitialiser-mot-de-passe', [$clientController, 'resetPassword']);
     Flight::route('GET /inscription', [$clientController, 'registerForm']);
     Flight::route('POST /inscription', [$clientController, 'register']);
+    Flight::route('GET /verification-email', [$clientController, 'emailVerificationForm']);
+    Flight::route('POST /verification-email/renvoyer', [$clientController, 'resendEmailVerification']);
+    Flight::route('GET /verifier-email', [$clientController, 'verifyEmail']);
     Flight::route('POST /deconnexion', [$clientController, 'logout']);
 
     // ---------- ESPACE CLIENT ----------
@@ -32,6 +35,7 @@ return static function (
     Flight::route('POST /compte', [$clientController, 'updateAccount']);
     Flight::route('GET /profil', [$clientController, 'profile']);
     Flight::route('POST /profil', [$clientController, 'updateProfile']);
+    Flight::route('POST /profil/email', [$clientController, 'requestEmailChange']);
 
     // Panier
     Flight::route('GET /panier', [$clientController, 'cart']);
