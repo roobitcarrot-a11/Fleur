@@ -118,12 +118,20 @@
                     <input id="image-<?= (int) $product['id'] ?>" type="file" name="image" accept="image/jpeg,image/png,image/webp">
                     <button type="submit" class="button-link">Enregistrer le produit et sa promo</button>
                 </form>
-                <form action="/admin/produits/supprimer" method="post" class="admin-delete-form" data-ajax-form data-confirm="Confirmer la suppression de ce produit ?">
+                <form action="/admin/produits/supprimer" method="post" class="admin-delete-form" data-ajax-form data-confirm="Retirer ce produit du catalogue ? Son historique sera conservé.">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
                     <input type="hidden" name="produit_id" value="<?= (int) $product['id'] ?>">
                     <label class="confirm-label"><input type="checkbox" name="confirmer" value="oui" required> Je confirme la suppression</label>
-                    <button type="submit" class="text-button text-danger">Supprimer le produit</button>
+                    <button type="submit" class="text-button text-danger">Retirer du catalogue</button>
                 </form>
+                <?php if (($_SESSION['client']['role'] ?? '') === 'admin'): ?>
+                    <form action="/admin/produits/supprimer-definitivement" method="post" class="admin-delete-form" data-ajax-form data-confirm="Supprimer définitivement ce produit ? Cette action ne peut pas être annulée. L’historique et les commandes resteront conservés.">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
+                        <input type="hidden" name="produit_id" value="<?= (int) $product['id'] ?>">
+                        <label class="confirm-label"><input type="checkbox" name="confirmer_definitivement" value="oui" required> Je confirme la suppression définitive</label>
+                        <button type="submit" class="text-button text-danger">Supprimer définitivement</button>
+                    </form>
+                <?php endif; ?>
             </article>
         <?php endforeach; ?>
     </div>

@@ -387,7 +387,8 @@ final class AdminController extends BaseController
                 $values['promo'],
                 $values['stock'],
                 $imagePath,
-                $values['description']
+                $values['description'],
+                $this->currentActorUserId()
             );
         } catch (\PDOException $exception) {
             if ($imagePath !== null) {
@@ -441,7 +442,8 @@ final class AdminController extends BaseController
                 $values['promo'],
                 $values['stock'],
                 $newImagePath ?? $existingProduct['image_path'],
-                $values['description']
+                $values['description'],
+                $this->currentActorUserId()
             );
         } catch (\PDOException $exception) {
             if ($newImagePath !== null) {
@@ -479,12 +481,42 @@ final class AdminController extends BaseController
             return;
         }
 
-        $this->productModel->delete($productId);
+        $this->productModel->delete($productId, $this->currentActorUserId());
+
+        $this->finishAction('success', 'Le produit a été retiré du catalogue et son historique a été enregistré.', '/admin/produits');
+    }
+
+    public function deleteProductPermanently(): void
+    {
+        if (!$this->requireAdmin('/admin/produits')) {
+            return;
+        }
+        if (!$this->requireCsrf('/admin/produits')) {
+            return;
+        }
+
+        $productId = $this->postPositiveInteger('produit_id');
+        if ($productId === null || $this->postString('confirmer_definitivement') !== 'oui') {
+            $this->finishAction('error', 'Confirmez la suppression définitive du produit.', '/admin/produits');
+            return;
+        }
+
+        $product = $this->productModel->findById($productId);
+        if ($product === null) {
+            $this->finishAction('error', 'Ce produit n’existe plus ou a déjà été retiré du catalogue.', '/admin/produits');
+            return;
+        }
+
+        if (!$this->productModel->deletePermanently($productId, $this->currentActorUserId())) {
+            $this->finishAction('error', 'Le produit n’a pas pu être supprimé définitivement.', '/admin/produits');
+            return;
+        }
+
         if ($product['image_path'] !== null) {
             $this->deleteProductImage((string) $product['image_path']);
         }
 
-        $this->finishAction('success', 'Le produit a été supprimé du catalogue.', '/admin/produits');
+        $this->finishAction('success', 'Le produit a été supprimé définitivement. Son historique et les lignes de commande sont conservés.', '/admin/produits');
     }
 
     public function updateOrder(): void
@@ -545,6 +577,13 @@ final class AdminController extends BaseController
     private function findOrder(string $id): ?array
     {
         return $this->orderModel->findByReference($id);
+    }
+
+    private function currentActorUserId(): ?int
+    {
+        $actorUserId = filter_var($_SESSION['client']['id'] ?? null, FILTER_VALIDATE_INT);
+
+        return $actorUserId === false ? null : $actorUserId;
     }
 
     /**

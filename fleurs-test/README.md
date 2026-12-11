@@ -14,6 +14,8 @@ La connexion PDO est centralisée dans `config/database.php` et utilise `databas
 
 Pour ajouter le suivi des statuts à une base existante, exécuter `sqlite3 database/petal.db < database/statutCommande.sql`. Ce script conserve les lignes déjà présentes dans `statut_commande`, crée `historique_statut_commande` et initialise l’historique des commandes existantes.
 
+Pour activer la suppression logique et l’historique des produits sur une base existante, exécuter une seule fois `sqlite3 database/petal.db < database/migra.sql`. Si cette ancienne migration avait déjà été appliquée avant l’ajout de la suppression définitive, exécuter aussi une seule fois `sqlite3 database/petal.db < database/migra_suppression_definitive.sql`. Une nouvelle base reçoit le schéma complet depuis `database/Schema.sql`.
+
 Comptes de démonstration : `admin@tianapetals.test` (administrateur) et `client@tianapetals.test` (client), avec le mot de passe `password`.
 
 ## Rôles et autorisations
@@ -35,6 +37,7 @@ Le rôle visiteur est représenté par une absence de session et n’est pas enr
 - `categorie` définit les types de produits, référencés par `produit`.
 - `commande` relie un client à une commande ; `commande_article` conserve les lignes et les prix au moment de l’achat.
 - `statut_commande` conserve les statuts disponibles ; `historique_statut_commande` enregistre le statut initial et les changements suivants, leur date et l’utilisateur qui les a effectués.
+- `action_produit` et `historique_produit` enregistrent la création, les modifications et les suppressions de produits. Un produit retiré du catalogue reste en base avec `actif = 0` et sa date dans `deleted_at`. Une suppression définitive par un administrateur retire la ligne produit, mais conserve les snapshots d’historique et de commande avec une référence produit à `NULL`.
 - `livreur` et `mode_paiement` référencent les livreurs et les modes de paiement.
 
 Le script SQL conserve les données existantes et ajoute les rôles, catégories et relations requises. Effectuer une sauvegarde de la base avant toute mise à niveau.

@@ -13,7 +13,7 @@ class ProductModel
                     p.promo, p.stock, p.image_path, p.description
              FROM produit AS p
              INNER JOIN categorie AS c ON c.id_categorie = p.id_categorie
-             WHERE p.actif = 1
+             WHERE p.actif = 1 AND p.deleted_at IS NULL
              ORDER BY p.id_produit'
         );
 
@@ -27,7 +27,7 @@ class ProductModel
                     p.promo, p.stock, p.image_path, p.description
              FROM produit AS p
              INNER JOIN categorie AS c ON c.id_categorie = p.id_categorie
-             WHERE p.id_produit = :id AND p.actif = 1
+             WHERE p.id_produit = :id AND p.actif = 1 AND p.deleted_at IS NULL
              LIMIT 1'
         );
         $statement->execute(['id' => $id]);
@@ -38,7 +38,7 @@ class ProductModel
 
     public function search(string $search, string $type = ''): array
     {
-        $conditions = ['p.actif = 1'];
+        $conditions = ['p.actif = 1', 'p.deleted_at IS NULL'];
         $parameters = [];
         if ($search !== '') {
             $conditions[] = '(p.nom LIKE :nom OR p.description LIKE :description)';
@@ -63,43 +63,130 @@ class ProductModel
         return array_map(fn (array $product) => $this->format($product), $statement->fetchAll());
     }
 
-    public function create(string $name, string $type, float $price, int $promo, int $stock, ?string $imagePath, string $description): bool
+    public function create(string $name, string $type, float $price, int $promo, int $stock, ?string $imagePath, string $description, ?int $actorUserId = null): bool
     {
-        $statement = $this->pdo->prepare(
-            'INSERT INTO produit (id_categorie, nom, prix, promo, stock, image_path, description)
-             VALUES ((SELECT id_categorie FROM categorie WHERE LOWER(code) = :type),
-                     :nom, :prix, :promo, :stock, :image_path, :description)'
-        );
-
-        return $statement->execute([
-            'type' => strtolower($type), 'nom' => $name, 'prix' => $price, 'promo' => $promo,
-            'stock' => $stock, 'image_path' => $imagePath,
-            'description' => $description === '' ? null : $description,
-        ]);
+        $this->pdo->beginTransaction();
+        try {
+            $statement = $this->pdo->prepare(
+                'INSERT INTO produit (id_categorie, nom, prix, promo, stock, image_path, description)
+                 VALUES ((SELECT id_categorie FROM categorie WHERE LOWER(code) = :type),
+                         :nom, :prix, :promo, :stock, :image_path, :description)'
+            );
+            $statement->execute([
+                'type' => strtolower($type), 'nom' => $name, 'prix' => $price, 'promo' => $promo,
+                'stock' => $stock, 'image_path' => $imagePath,
+                'description' => $description === '' ? null : $description,
+            ]);
+            $this->recordHistory((int) $this->pdo->lastInsertId(), 'CREATION', $actorUserId);
+            $this->pdo->commit();
+            return true;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
     }
 
-    public function update(int $id, string $name, string $type, float $price, int $promo, int $stock, ?string $imagePath, string $description): bool
+    public function update(int $id, string $name, string $type, float $price, int $promo, int $stock, ?string $imagePath, string $description, ?int $actorUserId = null): bool
     {
-        $statement = $this->pdo->prepare(
-            'UPDATE produit
-             SET nom = :nom,
-                 id_categorie = (SELECT id_categorie FROM categorie WHERE LOWER(code) = :type),
-                 prix = :prix, promo = :promo, stock = :stock,
-                 image_path = :image_path, description = :description
-             WHERE id_produit = :id AND actif = 1'
-        );
-
-        return $statement->execute([
-            'id' => $id, 'nom' => $name, 'type' => strtolower($type), 'prix' => $price,
-            'promo' => $promo, 'stock' => $stock, 'image_path' => $imagePath,
-            'description' => $description === '' ? null : $description,
-        ]);
+        $this->pdo->beginTransaction();
+        try {
+            $statement = $this->pdo->prepare(
+                'UPDATE produit
+                 SET nom = :nom,
+                     id_categorie = (SELECT id_categorie FROM categorie WHERE LOWER(code) = :type),
+                     prix = :prix, promo = :promo, stock = :stock,
+                     image_path = :image_path, description = :description,
+                     date_modification = CURRENT_TIMESTAMP
+                 WHERE id_produit = :id AND actif = 1 AND deleted_at IS NULL'
+            );
+            $statement->execute([
+                'id' => $id, 'nom' => $name, 'type' => strtolower($type), 'prix' => $price,
+                'promo' => $promo, 'stock' => $stock, 'image_path' => $imagePath,
+                'description' => $description === '' ? null : $description,
+            ]);
+            $updated = $statement->rowCount() > 0;
+            if ($updated) {
+                $this->recordHistory($id, 'MODIFICATION', $actorUserId);
+            }
+            $this->pdo->commit();
+            return $updated;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
     }
 
-    public function delete(int $id): bool
+    public function delete(int $id, ?int $actorUserId = null): bool
     {
-        $statement = $this->pdo->prepare('DELETE FROM produit WHERE id_produit = :id');
-        return $statement->execute(['id' => $id]);
+        $this->pdo->beginTransaction();
+        try {
+            $statement = $this->pdo->prepare(
+                'UPDATE produit
+                 SET actif = 0, deleted_at = CURRENT_TIMESTAMP, date_modification = CURRENT_TIMESTAMP
+                 WHERE id_produit = :id AND actif = 1 AND deleted_at IS NULL'
+            );
+            $statement->execute(['id' => $id]);
+            $deleted = $statement->rowCount() > 0;
+            if ($deleted) {
+                $this->recordHistory($id, 'DESACTIVATION', $actorUserId);
+            }
+            $this->pdo->commit();
+            return $deleted;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    public function deletePermanently(int $id, ?int $actorUserId = null): bool
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $exists = $this->pdo->prepare(
+                'SELECT 1 FROM produit WHERE id_produit = :id AND actif = 1 AND deleted_at IS NULL'
+            );
+            $exists->execute(['id' => $id]);
+            if ($exists->fetchColumn() === false) {
+                $this->pdo->commit();
+                return false;
+            }
+
+            // Keep a final audit snapshot; its product FK becomes NULL on DELETE.
+            $this->recordHistory($id, 'SUPPRESSION_DEFINITIVE', $actorUserId);
+            $statement = $this->pdo->prepare('DELETE FROM produit WHERE id_produit = :id');
+            $statement->execute(['id' => $id]);
+            $deleted = $statement->rowCount() > 0;
+            $this->pdo->commit();
+            return $deleted;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    private function recordHistory(int $productId, string $actionCode, ?int $actorUserId): void
+    {
+        $statement = $this->pdo->prepare(
+            'INSERT INTO historique_produit
+                (id_produit, id_action, id_utilisateur, nom, prix, promo, stock)
+             SELECT p.id_produit, a.id_action, :utilisateur, p.nom, p.prix, p.promo, p.stock
+             FROM produit AS p
+             CROSS JOIN action_produit AS a
+             WHERE p.id_produit = :produit AND a.code = :action'
+        );
+        $statement->execute([
+            'produit' => $productId,
+            'action' => $actionCode,
+            'utilisateur' => $actorUserId,
+        ]);
     }
 
     private function format(array $product): array

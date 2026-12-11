@@ -67,6 +67,7 @@ return static function (
             Flight::route('POST /ajouter', [$adminController, 'addProduct']);
             Flight::route('POST /modifier', [$adminController, 'updateProduct']);
             Flight::route('POST /supprimer', [$adminController, 'deleteProduct']);
+            Flight::route('POST /supprimer-definitivement', [$adminController, 'deleteProductPermanently']);
         });
 
         // Clients (les routes fixes doivent rester avant /@id)
