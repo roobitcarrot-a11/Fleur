@@ -1,23 +1,23 @@
 <section class="intro">
     <p class="eyebrow">La beauté des fleurs, simplement</p>
-    <h1>Notre catalogue</h1>
-    <p>Découvrez nos fleurs à l’unité et nos bouquets, préparés avec soin.</p>
+    <h1><?= htmlspecialchars(t('catalogue.title'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></h1>
+    <p><?= htmlspecialchars(t('catalogue.intro'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></p>
 </section>
 
 <form class="filter-form" action="/" method="get">
     <label>
-        <span>Rechercher une fleur ou un bouquet</span>
+        <span><?= htmlspecialchars(t('catalogue.search'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span>
         <input type="search" name="q" value="<?= htmlspecialchars($search, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" placeholder="Ex. roses">
     </label>
     <label>
-        <span>Type</span>
+        <span><?= htmlspecialchars(t('catalogue.type'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span>
         <select name="type">
-            <option value="">Tous les produits</option>
+            <option value=""><?= htmlspecialchars(t('catalogue.all'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></option>
             <option value="bouquet" <?= $type === 'bouquet' ? 'selected' : '' ?>>Bouquets</option>
             <option value="fleur" <?= $type === 'fleur' ? 'selected' : '' ?>>Fleurs à l’unité</option>
         </select>
     </label>
-    <button type="submit" class="button-link">Filtrer</button>
+    <button type="submit" class="button-link"><?= htmlspecialchars(t('catalogue.filter'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></button>
 </form>
 
 <?php if ($produits === []): ?>

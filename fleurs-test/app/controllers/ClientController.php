@@ -13,6 +13,7 @@ final class ClientController extends BaseController
         $this->auditLog = new AuditLogModel($pdo);
         $this->passwordResetModel = new PasswordResetModel($pdo);
         $this->emailVerificationModel = new EmailVerificationModel($pdo);
+        $this->userPreferenceModel = new UserPreferenceModel($pdo);
     }
 
 
@@ -23,6 +24,7 @@ final class ClientController extends BaseController
     private AuditLogModel $auditLog;
     private PasswordResetModel $passwordResetModel;
     private EmailVerificationModel $emailVerificationModel;
+    private UserPreferenceModel $userPreferenceModel;
     private function currentClient(): ?array
     {
         $client = $_SESSION['client'] ?? null;
@@ -240,6 +242,49 @@ final class ClientController extends BaseController
         $this->renderPage('connexion', 'Connexion', [
             'oldInput' => $this->consumeOldInput(),
         ]);
+    }
+
+    public function preferencesForm(): void
+    {
+        if ($this->authenticatedIdentity() === null) {
+            $_SESSION['return_after_login'] = '/preferences';
+            $this->setFlash('info', 'Connectez-vous pour gérer vos préférences.');
+            Flight::redirect('/connexion', 303);
+            return;
+        }
+
+        $userId = (int) $_SESSION['client']['id'];
+        $this->renderPage('preferences', t('preferences.title'), [
+            'preferences' => $this->userPreferenceModel->find($userId),
+        ]);
+    }
+
+    public function savePreferences(): void
+    {
+        if (!$this->requireCsrf('/preferences')) {
+            return;
+        }
+        if ($this->authenticatedIdentity() === null) {
+            Flight::redirect('/connexion', 303);
+            return;
+        }
+
+        $language = $this->postString('langue');
+        if (!in_array($language, ['fr', 'en'], true)) {
+            $this->setFlash('error', 'Choisissez une langue proposée.');
+            Flight::redirect('/preferences', 303);
+            return;
+        }
+
+        $notificationsEnabled = $this->postString('notifications_active') === '1';
+        $userId = (int) $_SESSION['client']['id'];
+        $this->userPreferenceModel->save($userId, $language, $notificationsEnabled);
+        $_SESSION['user_preferences'] = [
+            'langue' => $language,
+            'notifications_active' => $notificationsEnabled,
+        ];
+        $this->setFlash('success', t('preferences.saved'));
+        Flight::redirect('/preferences', 303);
     }
 
     public function forgotPasswordForm(): void

@@ -19,6 +19,8 @@ return static function (
     // ---------- AUTHENTIFICATION ----------
     Flight::route('GET /connexion', [$clientController, 'loginForm']);
     Flight::route('POST /connexion', [$clientController, 'login']);
+    Flight::route('GET /preferences', [$clientController, 'preferencesForm']);
+    Flight::route('POST /preferences', [$clientController, 'savePreferences']);
     Flight::route('GET /mot-de-passe-oublie', [$clientController, 'forgotPasswordForm']);
     Flight::route('POST /mot-de-passe-oublie', [$clientController, 'requestPasswordReset']);
     Flight::route('GET /reinitialiser-mot-de-passe', [$clientController, 'resetPasswordForm']);

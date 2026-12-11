@@ -18,6 +18,12 @@ L’inscription client envoie un lien de vérification valable 24 heures. Le jet
 
 Le changement d’adresse e-mail se demande depuis le profil. L’adresse actuelle reste enregistrée jusqu’à confirmation du lien envoyé à la nouvelle adresse. Sur une base existante, créer le stockage des demandes avec `sqlite3 database/petal.db < database/sql/migration_changement_email.sql`.
 
+Le tableau de bord affiche les alertes calculées par SQLite : stock bas quand `stock <= 5` (seuil modifiable avec `LOW_STOCK_THRESHOLD`) et commande en retard quand elle reste « En attente » depuis au moins 48 heures (délai modifiable avec `ORDER_OVERDUE_HOURS`). Chaque alerte ouvre la liste correspondante filtrée.
+
+Les utilisateurs connectés peuvent choisir le français ou l’anglais et activer/désactiver les notifications d’activité depuis `/preferences`. Ces préférences sont enregistrées dans `preference_utilisateur` et suivent le compte entre navigateurs. Sur une base existante, exécuter `sqlite3 database/petal.db < database/sql/migration_preferences_utilisateur.sql`. La désactivation masque les messages de succès et d’information ; les erreurs et alertes de sécurité restent affichées.
+
+Les formulaires POST affichent l’état hors ligne, conservent les valeurs saisies et proposent une nouvelle tentative après une erreur réseau. Chaque tentative côté navigateur porte un identifiant conservé dans la session serveur ; une répétition du même identifiant est refusée afin d’éviter de créer une commande ou un élément en double si la première réponse s’est perdue.
+
 Pour ajouter le suivi des statuts à une base existante, exécuter `sqlite3 database/petal.db < database/statutCommande.sql`. Ce script conserve les lignes déjà présentes dans `statut_commande`, crée `historique_statut_commande` et initialise l’historique des commandes existantes.
 
 Pour activer la suppression logique et l’historique des produits sur une base existante, exécuter une seule fois `sqlite3 database/petal.db < database/migra.sql`. Si cette ancienne migration avait déjà été appliquée avant l’ajout de la suppression définitive, exécuter aussi une seule fois `sqlite3 database/petal.db < database/migra_suppression_definitive.sql`. Une nouvelle base reçoit le schéma complet depuis `database/Schema.sql`.

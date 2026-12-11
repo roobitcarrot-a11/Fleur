@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+function t(string $key): string
+{
+    static $labels = [
+        'fr' => [
+            'nav.catalogue' => 'Catalogue', 'nav.dashboard' => 'Tableau de bord', 'nav.orders' => 'Commandes',
+            'nav.products' => 'Produits et promotions', 'nav.trash' => 'Corbeille', 'nav.clients' => 'Clients',
+            'nav.access' => 'Comptes et rôles', 'nav.audit' => 'Journal d’audit', 'nav.cart' => 'Panier',
+            'nav.account' => 'Mon compte', 'nav.profile' => 'Mes commandes', 'nav.preferences' => 'Préférences',
+            'nav.logout' => 'Se déconnecter', 'nav.signin' => 'Se connecter',
+            'nav.label_admin' => 'Navigation administrateur', 'nav.label_manager' => 'Navigation gestionnaire',
+            'nav.label_staff' => 'Navigation utilisateur', 'nav.label_main' => 'Navigation principale',
+            'brand.tagline' => 'Fleurs choisies avec soin',
+            'visitor.eyebrow' => 'Espace personnel', 'visitor.title' => 'Vous n’êtes pas connecté',
+            'footer' => 'Des fleurs choisies avec soin, livrées chez vous.',
+            'catalogue.title' => 'Notre catalogue', 'catalogue.intro' => 'Découvrez nos fleurs à l’unité et nos bouquets, préparés avec soin.',
+            'catalogue.search' => 'Rechercher une fleur ou un bouquet', 'catalogue.type' => 'Type',
+            'catalogue.all' => 'Tous les produits', 'catalogue.filter' => 'Filtrer',
+            'login.title' => 'Connectez-vous', 'login.intro' => 'Connectez-vous à votre compte client ou administrateur.',
+            'login.email' => 'Adresse e-mail', 'login.password' => 'Mot de passe', 'login.submit' => 'Se connecter',
+            'preferences.title' => 'Mes préférences', 'preferences.language' => 'Langue de l’interface',
+            'preferences.french' => 'Français', 'preferences.english' => 'Anglais',
+            'preferences.notifications' => 'Notifications d’activité',
+            'preferences.notifications_help' => 'Afficher les messages de succès et d’information. Les erreurs et alertes de sécurité restent toujours visibles.',
+            'preferences.save' => 'Enregistrer mes préférences', 'preferences.saved' => 'Vos préférences ont été enregistrées.',
+            'dashboard.alerts' => 'Alertes de gestion', 'dashboard.low_stock' => 'Stock bas',
+            'dashboard.stock_ok' => 'Stock surveillé', 'dashboard.overdue' => 'Commandes en retard',
+            'dashboard.orders_ok' => 'Délais de commande surveillés', 'dashboard.show_products' => 'Voir les produits concernés →',
+            'dashboard.show_orders' => 'Voir les commandes en retard →',
+            'dashboard.stock_count' => '%d produit(s) avec un stock inférieur ou égal à %d.',
+            'dashboard.overdue_count' => '%d commande(s) toujours en attente depuis au moins %d heures.',
+            'network.offline' => 'Vous êtes hors ligne. Votre saisie est conservée ; réessayez quand la connexion sera rétablie.',
+            'network.failed' => 'La requête n’a pas pu être envoyée à cause d’un problème réseau. Votre saisie est conservée.',
+            'network.retry' => 'Réessayer', 'network.online' => 'Connexion rétablie.',
+            'network.server_error' => 'Le serveur n’a pas confirmé la demande. Réessayez avec le même formulaire pour éviter un doublon.',
+        ],
+        'en' => [
+            'nav.catalogue' => 'Catalogue', 'nav.dashboard' => 'Dashboard', 'nav.orders' => 'Orders',
+            'nav.products' => 'Products and offers', 'nav.trash' => 'Trash', 'nav.clients' => 'Customers',
+            'nav.access' => 'Accounts and roles', 'nav.audit' => 'Audit log', 'nav.cart' => 'Cart',
+            'nav.account' => 'My account', 'nav.profile' => 'My orders', 'nav.preferences' => 'Preferences',
+            'nav.logout' => 'Log out', 'nav.signin' => 'Sign in',
+            'nav.label_admin' => 'Administrator navigation', 'nav.label_manager' => 'Manager navigation',
+            'nav.label_staff' => 'Staff navigation', 'nav.label_main' => 'Main navigation',
+            'brand.tagline' => 'Thoughtfully selected flowers',
+            'visitor.eyebrow' => 'Personal area', 'visitor.title' => 'You are not signed in',
+            'footer' => 'Thoughtfully selected flowers, delivered to your door.',
+            'catalogue.title' => 'Our catalogue', 'catalogue.intro' => 'Discover our carefully prepared flowers and bouquets.',
+            'catalogue.search' => 'Search for a flower or bouquet', 'catalogue.type' => 'Type',
+            'catalogue.all' => 'All products', 'catalogue.filter' => 'Filter',
+            'login.title' => 'Sign in', 'login.intro' => 'Sign in to your customer or administrator account.',
+            'login.email' => 'Email address', 'login.password' => 'Password', 'login.submit' => 'Sign in',
+            'preferences.title' => 'My preferences', 'preferences.language' => 'Interface language',
+            'preferences.french' => 'French', 'preferences.english' => 'English',
+            'preferences.notifications' => 'Activity notifications',
+            'preferences.notifications_help' => 'Show success and information messages. Errors and security alerts always remain visible.',
+            'preferences.save' => 'Save my preferences', 'preferences.saved' => 'Your preferences have been saved.',
+            'dashboard.alerts' => 'Management alerts', 'dashboard.low_stock' => 'Low stock',
+            'dashboard.stock_ok' => 'Stock monitored', 'dashboard.overdue' => 'Overdue orders',
+            'dashboard.orders_ok' => 'Order deadlines monitored', 'dashboard.show_products' => 'View affected products →',
+            'dashboard.show_orders' => 'View overdue orders →',
+            'dashboard.stock_count' => '%d product(s) with stock at or below %d.',
+            'dashboard.overdue_count' => '%d order(s) still pending for at least %d hours.',
+            'network.offline' => 'You are offline. Your entries are saved; retry when the connection is back.',
+            'network.failed' => 'A network problem prevented the request from being sent. Your entries are saved.',
+            'network.retry' => 'Retry', 'network.online' => 'Connection restored.',
+            'network.server_error' => 'The server did not confirm the request. Retry this form to avoid creating a duplicate.',
+        ],
+    ];
+
+    $language = $_SESSION['user_preferences']['langue'] ?? 'fr';
+    return $labels[$language][$key] ?? $labels['fr'][$key] ?? $key;
+}

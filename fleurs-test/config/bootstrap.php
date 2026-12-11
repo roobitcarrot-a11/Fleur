@@ -21,7 +21,9 @@ session_start();
 
 require_once $root . $separator . 'app' . $separator . 'controllers' . $separator . 'BaseController.php';
 require_once $root . $separator . 'app' . $separator . 'services' . $separator . 'JsonStore.php';
+require_once $root . $separator . 'app' . $separator . 'services' . $separator . 'Translator.php';
 require_once $root . $separator . 'app' . $separator . 'models' . $separator . 'UserModel.php';
+require_once $root . $separator . 'app' . $separator . 'models' . $separator . 'UserPreferenceModel.php';
 require_once $root . $separator . 'app' . $separator . 'models' . $separator . 'ProductModel.php';
 require_once $root . $separator . 'app' . $separator . 'models' . $separator . 'OrderModel.php';
 require_once $root . $separator . 'app' . $separator . 'models' . $separator . 'CartModel.php';

@@ -29,6 +29,15 @@ CREATE TABLE IF NOT EXISTS utilisateur (
 
 CREATE INDEX IF NOT EXISTS idx_utilisateur_role ON utilisateur (id_role);
 
+-- ---------- PREFERENCES UTILISATEUR ----------
+CREATE TABLE IF NOT EXISTS preference_utilisateur (
+    id_utilisateur INTEGER PRIMARY KEY
+        REFERENCES utilisateur (id_utilisateur) ON DELETE CASCADE ON UPDATE CASCADE,
+    langue TEXT NOT NULL DEFAULT 'fr' CHECK (langue IN ('fr', 'en')),
+    notifications_active INTEGER NOT NULL DEFAULT 1 CHECK (notifications_active IN (0, 1)),
+    date_modification TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- ---------- JETONS DE VÉRIFICATION DES ADRESSES E-MAIL ----------
 CREATE TABLE IF NOT EXISTS verification_email (
     id_verification INTEGER PRIMARY KEY AUTOINCREMENT,

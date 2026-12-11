@@ -31,6 +31,28 @@
     </article>
 </section>
 
+<section class="admin-section dashboard-alerts" aria-labelledby="dashboard-alerts-title">
+    <h2 id="dashboard-alerts-title"><?= htmlspecialchars(t('dashboard.alerts'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></h2>
+    <div class="dashboard-alert-list">
+        <a class="dashboard-alert-card <?= $nombreStocksBas > 0 ? 'has-alert' : 'is-clear' ?>" href="/admin/produits?stock_bas=1">
+            <span class="dashboard-alert-icon" aria-hidden="true"><?= $nombreStocksBas > 0 ? '⚠️' : '✅' ?></span>
+            <span class="dashboard-alert-copy">
+                <strong><?= htmlspecialchars(t($nombreStocksBas > 0 ? 'dashboard.low_stock' : 'dashboard.stock_ok'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></strong>
+                <span><?= htmlspecialchars(sprintf(t('dashboard.stock_count'), (int) $nombreStocksBas, (int) $seuilStockBas), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span>
+                <span class="dashboard-alert-link-label"><?= htmlspecialchars(t('dashboard.show_products'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span>
+            </span>
+        </a>
+        <a class="dashboard-alert-card <?= $nombreCommandesEnRetard > 0 ? 'has-alert' : 'is-clear' ?>" href="/admin/commandes?statut=en%20attente&amp;retard=1">
+            <span class="dashboard-alert-icon" aria-hidden="true"><?= $nombreCommandesEnRetard > 0 ? '⏰' : '✅' ?></span>
+            <span class="dashboard-alert-copy">
+                <strong><?= htmlspecialchars(t($nombreCommandesEnRetard > 0 ? 'dashboard.overdue' : 'dashboard.orders_ok'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></strong>
+                <span><?= htmlspecialchars(sprintf(t('dashboard.overdue_count'), (int) $nombreCommandesEnRetard, (int) $heuresRetard), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span>
+                <span class="dashboard-alert-link-label"><?= htmlspecialchars(t('dashboard.show_orders'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span>
+            </span>
+        </a>
+    </div>
+</section>
+
 <section class="admin-section dashboard-chart" aria-labelledby="status-chart-title">
     <h2 id="status-chart-title">Répartition des commandes</h2>
     <?php foreach ($repartitionStatuts as $status => $count): ?>

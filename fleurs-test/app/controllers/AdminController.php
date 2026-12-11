@@ -50,11 +50,18 @@ final class AdminController extends BaseController
             }
         }
 
-        $this->renderPage('admin_dashboard', 'Tableau de bord', [
+        $lowStockThreshold = (int) ($this->config['low_stock_threshold'] ?? 5);
+        $overdueHours = (int) ($this->config['order_overdue_hours'] ?? 48);
+
+        $this->renderPage('admin_dashboard', t('nav.dashboard'), [
             'nombreCommandes' => count($allOrders),
             'repartitionStatuts' => $statusCounts,
             'montantTotal' => round($totalAmount, 2),
             'nombreProduits' => count($this->productModel->loadActive()),
+            'nombreStocksBas' => $this->productModel->countLowStock($lowStockThreshold),
+            'seuilStockBas' => $lowStockThreshold,
+            'nombreCommandesEnRetard' => $this->orderModel->countOverduePending($overdueHours),
+            'heuresRetard' => $overdueHours,
             'canManageAccess' => ($_SESSION['client']['role'] ?? '') === 'admin',
         ]);
     }
@@ -73,9 +80,17 @@ final class AdminController extends BaseController
             $selectedStatus = '';
         }
         $search = $this->queryString('q');
+        $overdueOnly = $this->queryString('retard') === '1';
+        $overdueHours = (int) ($this->config['order_overdue_hours'] ?? 48);
+        $overdueCutoff = gmdate('Y-m-d H:i:s', time() - $overdueHours * 3600);
         $filteredOrders = array_values(array_filter(
             $allOrders,
             fn(array $order): bool => $this->matchesOrderFilters($order, $selectedStatus, $search)
+                && (!$overdueOnly || (
+                    isset($order['database_id'])
+                    && ($order['statut'] ?? '') === 'en attente'
+                    && (string) ($order['created_at'] ?? '') <= $overdueCutoff
+                ))
         ));
         $sort = $this->queryString('tri');
         $sorters = [
@@ -119,6 +134,7 @@ final class AdminController extends BaseController
                     'q' => $search,
                     'statut' => $selectedStatus,
                     'tri' => $column,
+                    'retard' => $overdueOnly ? '1' : '',
                     // un clic sur la colonne déjà triée en croissant passe en décroissant
                     'sens' => ($isCurrent && $direction === 'asc') ? 'desc' : 'asc',
                 ]),
@@ -146,6 +162,8 @@ final class AdminController extends BaseController
             'totalPages' => $totalPages,
             'sortLinks' => $sortLinks,
             'totalOrders' => $totalOrders,
+            'overdueOnly' => $overdueOnly,
+            'overdueHours' => $overdueHours,
         ]);
     }
 
@@ -156,6 +174,8 @@ final class AdminController extends BaseController
         }
 
         $search = $this->queryString('q');
+        $lowStockOnly = $this->queryString('stock_bas') === '1';
+        $lowStockThreshold = (int) ($this->config['low_stock_threshold'] ?? 5);
         $type = $this->queryString('type');
         if (!in_array($type, ['bouquet', 'fleur'], true)) {
             $type = '';
@@ -171,7 +191,7 @@ final class AdminController extends BaseController
             $sort = 'nom';
         }
         $direction = strtolower($this->queryString('sens')) === 'desc' ? 'desc' : 'asc';
-        $matchingProducts = $this->productModel->search($search, $type);
+        $matchingProducts = $this->productModel->search($search, $type, $lowStockOnly ? $lowStockThreshold : null);
         $totalProducts = count($matchingProducts);
         $totalPages = max(1, (int) ceil($totalProducts / self::PRODUCT_PAGE_SIZE));
         $page = max(1, (int) ($this->queryString('page') ?: 1));
@@ -200,6 +220,8 @@ final class AdminController extends BaseController
             'page' => $page,
             'totalPages' => $totalPages,
             'totalProducts' => $totalProducts,
+            'lowStockOnly' => $lowStockOnly,
+            'lowStockThreshold' => $lowStockThreshold,
             'canCreateProduct' => ($_SESSION['client']['role'] ?? '') === 'admin',
             'oldInput' => $this->consumeOldInput(),
         ]);

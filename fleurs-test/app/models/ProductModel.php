@@ -22,6 +22,17 @@ class ProductModel
         return array_map(fn(array $product) => $this->format($product), $statement->fetchAll());
     }
 
+    public function countLowStock(int $threshold): int
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM produit
+             WHERE actif = 1 AND deleted_at IS NULL AND stock <= :threshold'
+        );
+        $statement->execute(['threshold' => max(0, $threshold)]);
+
+        return (int) $statement->fetchColumn();
+    }
+
     public function loadDeleted(): array
     {
         $statement = $this->pdo->query(
@@ -79,7 +90,7 @@ class ProductModel
         return $product === false ? null : $this->format($product);
     }
 
-    public function search(string $search, string $type = ''): array
+    public function search(string $search, string $type = '', ?int $lowStockThreshold = null): array
     {
         $conditions = ['p.actif = 1', 'p.deleted_at IS NULL'];
         $parameters = [];
@@ -91,6 +102,10 @@ class ProductModel
         if ($type !== '') {
             $conditions[] = 'LOWER(c.code) = :type';
             $parameters['type'] = strtolower($type);
+        }
+        if ($lowStockThreshold !== null) {
+            $conditions[] = 'p.stock <= :low_stock_threshold';
+            $parameters['low_stock_threshold'] = max(0, $lowStockThreshold);
         }
 
         $statement = $this->pdo->prepare(

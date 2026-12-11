@@ -18,8 +18,26 @@ abstract class BaseController
      */
     protected function renderPage(string $view, string $title, array $data = []): void
     {
+        $preferences = ['langue' => 'fr', 'notifications_active' => true];
+        $userId = filter_var($_SESSION['client']['id'] ?? null, FILTER_VALIDATE_INT);
+        if ($userId !== false && $userId !== null && $userId > 0) {
+            $preferences = (new UserPreferenceModel($this->pdo))->find((int) $userId);
+        }
+        $_SESSION['user_preferences'] = $preferences;
+
         $csrfToken = $this->csrfToken();
         $contentData = $data + ['csrfToken' => $csrfToken];
+
+        $flash = $this->consumeFlash();
+        $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+        if (
+            !$preferences['notifications_active']
+            && $requestPath !== '/preferences'
+            && is_array($flash)
+            && in_array($flash['type'] ?? '', ['success', 'info', 'warning'], true)
+        ) {
+            $flash = null;
+        }
 
         Flight::render('layout', [
             'title' => $title,
@@ -28,7 +46,8 @@ abstract class BaseController
             'client' => $_SESSION['client'] ?? null,
             'cartCount' => $this->cartCount(),
             'csrfToken' => $csrfToken,
-            'flash' => $this->consumeFlash(),
+            'flash' => $flash,
+            'userPreferences' => $preferences,
         ]);
     }
 
@@ -52,6 +71,38 @@ abstract class BaseController
     protected function requireCsrf(string $returnTo): bool
     {
         if ($this->hasValidCsrfToken()) {
+            $requestId = $_POST['_request_id'] ?? null;
+            if (is_string($requestId) && preg_match('/^[a-f0-9-]{20,80}$/i', $requestId)) {
+                $processed = $_SESSION['processed_post_requests'] ?? [];
+                if (!is_array($processed)) {
+                    $processed = [];
+                }
+                $now = time();
+                foreach ($processed as $id => $timestamp) {
+                    if (!is_int($timestamp) || $timestamp < $now - 86400) {
+                        unset($processed[$id]);
+                    }
+                }
+                if (isset($processed[$requestId])) {
+                    $_SESSION['processed_post_requests'] = $processed;
+                    if ($this->wantsJsonResponse()) {
+                        $this->sendJsonResponse(409, [
+                            'ok' => false,
+                            'type' => 'info',
+                            'message' => 'Cette demande a déjà été reçue. Actualisez la page pour vérifier son résultat.',
+                        ]);
+                    }
+                    $this->setFlash('info', 'Cette demande a déjà été reçue. Vérifiez son résultat avant de la soumettre à nouveau.');
+                    Flight::redirect($returnTo, 303);
+                    return false;
+                }
+                $processed[$requestId] = $now;
+                if (count($processed) > 200) {
+                    asort($processed);
+                    $processed = array_slice($processed, -200, null, true);
+                }
+                $_SESSION['processed_post_requests'] = $processed;
+            }
             return true;
         }
 
@@ -190,7 +241,7 @@ abstract class BaseController
      *
      * @return array{id: int, nom: string, email: string, contact: string, adresse: string, role: string}|null
      */
-    private function authenticatedIdentity(): ?array
+    protected function authenticatedIdentity(): ?array
     {
         $sessionUser = $_SESSION['client'] ?? null;
         if (!is_array($sessionUser) || !isset($sessionUser['id'], $sessionUser['email'])) {

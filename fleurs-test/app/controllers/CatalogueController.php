@@ -28,7 +28,7 @@ final class CatalogueController extends BaseController
             }
         ));
 
-        $this->renderPage('catalogue', 'Catalogue', [
+        $this->renderPage('catalogue', t('nav.catalogue'), [
             'produits' => $products,
             'search' => $search,
             'type' => $type,

@@ -147,6 +147,20 @@ class OrderModel
         return $this->loadOrders();
     }
 
+    public function countOverduePending(int $hours): int
+    {
+        $hours = max(1, $hours);
+        $statement = $this->pdo->prepare(
+            "SELECT COUNT(*) FROM commande AS co
+             INNER JOIN statut_commande AS sc ON sc.id_statut = co.id_statut
+             WHERE sc.code = 'EN_ATTENTE'
+               AND co.date_creation <= datetime('now', :age)"
+        );
+        $statement->execute(['age' => '-' . $hours . ' hours']);
+
+        return (int) $statement->fetchColumn();
+    }
+
     /** @return list<array{statut: string, date_changement: string, utilisateur: ?string}> */
     public function loadStatusHistory(string $reference): array
     {

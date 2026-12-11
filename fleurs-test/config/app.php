@@ -9,6 +9,8 @@ return [
     'name' => 'Tiana Petals',
     'base_url' => rtrim((string) (getenv('APP_BASE_URL') ?: ''), '/'),
     'mail_from' => (string) (getenv('MAIL_FROM') ?: 'no-reply@localhost'),
+    'low_stock_threshold' => max(0, (int) (getenv('LOW_STOCK_THRESHOLD') !== false ? getenv('LOW_STOCK_THRESHOLD') : 5)),
+    'order_overdue_hours' => max(1, (int) (getenv('ORDER_OVERDUE_HOURS') !== false ? getenv('ORDER_OVERDUE_HOURS') : 48)),
     'paths' => [
         'root' => $root,
         'controllers' => $root . $separator . 'app' . $separator . 'controllers',

@@ -12,6 +12,7 @@
 </section>
 
 <form action="/admin/commandes" method="get" class="filter-form admin-filter">
+    <?php if ($overdueOnly): ?><input type="hidden" name="retard" value="1"><?php endif; ?>
     <label>
         <span>Rechercher une commande, un client ou un produit</span>
         <input type="search" name="q" value="<?= htmlspecialchars($search, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>"
@@ -47,6 +48,9 @@
     </label>
     <button type="submit" class="button-link">Filtrer</button>
 </form>
+<?php if ($overdueOnly): ?>
+    <p class="filter-notice">Filtre actif : commandes « en attente » âgées d’au moins <?= (int) $overdueHours ?> heures. <a href="/admin/commandes">Afficher toutes les commandes</a></p>
+<?php endif; ?>
 
 <?php if ($commandes === []): ?>
     <section class="empty-state compact-empty">
@@ -97,13 +101,13 @@
         <nav class="pagination" aria-label="Pagination des commandes">
             <?php if ($page > 1): ?>
                 <a
-                    href="/admin/commandes?<?= htmlspecialchars(http_build_query(['q' => $search, 'statut' => $selectedStatus, 'tri' => $sort, 'sens' => $direction, 'page' => $page - 1]), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">Page
+                    href="/admin/commandes?<?= htmlspecialchars(http_build_query(['q' => $search, 'statut' => $selectedStatus, 'tri' => $sort, 'sens' => $direction, 'retard' => $overdueOnly ? '1' : '', 'page' => $page - 1]), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">Page
                     précédente</a>
             <?php endif; ?>
             <span>Page <?= (int) $page ?> sur <?= (int) $totalPages ?></span>
             <?php if ($page < $totalPages): ?>
                 <a
-                    href="/admin/commandes?<?= htmlspecialchars(http_build_query(['q' => $search, 'statut' => $selectedStatus, 'tri' => $sort, 'sens' => $direction, 'page' => $page + 1]), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">Page
+                    href="/admin/commandes?<?= htmlspecialchars(http_build_query(['q' => $search, 'statut' => $selectedStatus, 'tri' => $sort, 'sens' => $direction, 'retard' => $overdueOnly ? '1' : '', 'page' => $page + 1]), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">Page
                     suivante</a>
             <?php endif; ?>
         </nav>

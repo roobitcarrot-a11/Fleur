@@ -11,6 +11,7 @@
 </section>
 
 <form action="/admin/produits" method="get" class="filter-form admin-filter admin-product-filter">
+    <?php if ($lowStockOnly): ?><input type="hidden" name="stock_bas" value="1"><?php endif; ?>
     <label>
         <span>Rechercher un produit</span>
         <input type="search" name="q" value="<?= htmlspecialchars($search, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" placeholder="Ex. roses">
@@ -41,6 +42,9 @@
     </label>
     <button type="submit" class="button-link">Filtrer</button>
 </form>
+<?php if ($lowStockOnly): ?>
+    <p class="filter-notice">Filtre actif : stock inférieur ou égal à <?= (int) $lowStockThreshold ?>. <a href="/admin/produits">Afficher tous les produits</a></p>
+<?php endif; ?>
 
 <?php if ($canCreateProduct): ?>
 <form action="/admin/produits/ajouter" method="post" enctype="multipart/form-data" class="form-panel admin-product-form" data-ajax-form>
@@ -130,11 +134,11 @@
     <?php if ($totalPages > 1): ?>
         <nav class="pagination" aria-label="Pagination des produits">
             <?php if ($page > 1): ?>
-                <a href="/admin/produits?<?= htmlspecialchars(http_build_query(['q' => $search, 'type' => $selectedType, 'tri' => $sort, 'sens' => $direction, 'page' => $page - 1]), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">Page précédente</a>
+                <a href="/admin/produits?<?= htmlspecialchars(http_build_query(['q' => $search, 'type' => $selectedType, 'tri' => $sort, 'sens' => $direction, 'stock_bas' => $lowStockOnly ? '1' : '', 'page' => $page - 1]), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">Page précédente</a>
             <?php endif; ?>
             <span>Page <?= (int) $page ?> sur <?= (int) $totalPages ?></span>
             <?php if ($page < $totalPages): ?>
-                <a href="/admin/produits?<?= htmlspecialchars(http_build_query(['q' => $search, 'type' => $selectedType, 'tri' => $sort, 'sens' => $direction, 'page' => $page + 1]), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">Page suivante</a>
+                <a href="/admin/produits?<?= htmlspecialchars(http_build_query(['q' => $search, 'type' => $selectedType, 'tri' => $sort, 'sens' => $direction, 'stock_bas' => $lowStockOnly ? '1' : '', 'page' => $page + 1]), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">Page suivante</a>
             <?php endif; ?>
         </nav>
     <?php endif; ?>
