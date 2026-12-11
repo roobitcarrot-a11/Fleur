@@ -32,6 +32,7 @@ require_once $root . $separator . 'app' . $separator . 'controllers' . $separato
 require_once $root . $separator . 'app' . $separator . 'controllers' . $separator . 'AdminAccessController.php';
 require_once $root . $separator . 'app' . $separator . 'models' . $separator . 'PasswordResetModel.php';
 require_once $root . $separator . 'app' . $separator . 'models' . $separator . 'EmailVerificationModel.php';
+require_once $root . $separator . 'app' . $separator . 'models' . $separator . 'AuditLogModel.php';
 
 Flight::view()->path = $config['paths']['views'];
 Flight::view()->restrictToPath = true;

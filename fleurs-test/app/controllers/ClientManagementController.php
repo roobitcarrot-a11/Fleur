@@ -174,6 +174,7 @@ final class ClientManagementController extends BaseController
                 'adresse' => $values['adresse'],
                 'mot_de_passe' => password_hash($values['mot_de_passe'], PASSWORD_DEFAULT),
             ]);
+            $newId = (int) $this->pdo->lastInsertId();
             $this->pdo->commit();
         } catch (\PDOException $exception) {
             if ($this->pdo->inTransaction()) {
@@ -192,6 +193,10 @@ final class ClientManagementController extends BaseController
             }
             throw $exception;
         }
+
+        $this->recordAudit('client.create', 'client', $newId, [
+            'email' => $values['email'],
+        ]);
 
         $this->finishAction(
             'success',
@@ -261,6 +266,11 @@ final class ClientManagementController extends BaseController
             throw $exception;
         }
 
+        $this->recordAudit('client.update', 'client', $clientId, [
+            'email' => $values['email'],
+            'password_changed' => $values['mot_de_passe'] !== '',
+        ]);
+
         $this->finishAction(
             'success',
             'Les informations du client ont été mises à jour.',
@@ -293,6 +303,9 @@ final class ClientManagementController extends BaseController
              WHERE id = :id AND role IN (\'client\', \'utilisateur\') AND deleted_at IS NULL'
         );
         $archive->execute(['id' => $clientId]);
+
+        $this->recordAudit('client.archive', 'client', $clientId);
+
         $this->finishAction('success', 'Le compte client a été archivé.', '/admin/clients', [], true);
     }
 
@@ -334,6 +347,8 @@ final class ClientManagementController extends BaseController
             );
             return;
         }
+
+        $this->recordAudit('client.hard_delete', 'client', $clientId);
 
         $this->finishAction('success', 'Le compte client a été supprimé définitivement.', '/admin/clients', [], true);
     }

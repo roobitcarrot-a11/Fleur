@@ -14,6 +14,27 @@ abstract class BaseController
     }
 
     /**
+     * @param array<string, mixed> $details
+     */
+    protected function recordAudit(
+        string $action,
+        string $targetType,
+        string|int|null $targetId = null,
+        array $details = [],
+        ?int $overrideActorId = null,
+        ?string $overrideActorEmail = null,
+        ?string $overrideActorRole = null
+    ): void {
+        $identity = $_SESSION['client'] ?? null;
+        $actorId = $overrideActorId ?? (is_array($identity) && isset($identity['id']) ? (int) $identity['id'] : null);
+        $actorEmail = $overrideActorEmail ?? (is_array($identity) && isset($identity['email']) ? (string) $identity['email'] : null);
+        $actorRole = $overrideActorRole ?? (is_array($identity) && isset($identity['role']) ? (string) $identity['role'] : null);
+
+        $auditModel = new AuditLogModel($this->pdo);
+        $auditModel->log($actorId, $actorEmail, $actorRole, $action, $targetType, $targetId, $details);
+    }
+
+    /**
      * @param array<string, mixed> $data
      */
     protected function renderPage(string $view, string $title, array $data = []): void

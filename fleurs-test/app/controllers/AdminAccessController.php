@@ -94,6 +94,12 @@ final class AdminAccessController extends BaseController
             throw $exception;
         }
 
+        $newId = (int) $this->pdo->lastInsertId();
+        $this->recordAudit('staff.create', 'utilisateur', $newId, [
+            'email' => $email,
+            'role' => $role,
+        ]);
+
         $this->finishAction('success', 'Le compte du membre a été créé.', '/admin/acces');
     }
 
@@ -147,6 +153,12 @@ final class AdminAccessController extends BaseController
              WHERE id = :id AND deleted_at IS NULL'
         );
         $update->execute(['role' => $role, 'id' => $userId]);
+
+        $this->recordAudit('staff.role_update', 'utilisateur', $userId, [
+            'ancien_role' => $previousRole,
+            'nouveau_role' => $role,
+        ]);
+
         $this->finishAction('success', 'Les droits du compte ont été mis à jour.', '/admin/acces');
     }
 
