@@ -157,7 +157,7 @@ class OrderModel
              INNER JOIN statut_commande AS sc ON sc.id_statut = h.id_statut
              LEFT JOIN utilisateur AS u ON u.id_utilisateur = h.id_utilisateur
              WHERE c.reference = :reference
-             ORDER BY h.id_historique'
+             ORDER BY h.date_changement ASC, h.id_historique ASC'
         );
         $statement->execute(['reference' => $reference]);
 

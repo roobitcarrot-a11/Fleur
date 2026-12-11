@@ -76,6 +76,7 @@
 
     <section class="admin-section">
         <h2>Historique des statuts</h2>
+        <p>Du plus ancien au plus récent.</p>
         <?php if ($historiqueStatuts === []): ?>
             <p>Aucun changement de statut enregistré.</p>
         <?php else: ?>

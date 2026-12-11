@@ -40,9 +40,9 @@ CREATE INDEX IF NOT EXISTS idx_audit_log_entite ON audit_log (entite, id_entite)
 CREATE INDEX IF NOT EXISTS idx_audit_log_date ON audit_log (date_action);
 
 -- regarder les logs ()
+DROP VIEW IF EXISTS logType;
+
 CREATE VIEW logType AS
-SELECT a.date_action, t.code, a.identifiant, a.entite, a.id_entite, a.details, a.adresse_ip
+SELECT a.id_audit, a.date_action, t.code, a.identifiant, a.entite, a.id_entite, a.details, a.adresse_ip
 FROM audit_log a
-JOIN type_audit t ON t.id_type_audit = a.id_type_audit
-ORDER BY a.id_audit DESC
-LIMIT 5;
+JOIN type_audit t ON t.id_type_audit = a.id_type_audit;

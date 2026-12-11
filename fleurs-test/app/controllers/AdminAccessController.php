@@ -5,15 +5,15 @@ declare(strict_types=1);
 final class AdminAccessController extends BaseController
 {
     private const STAFF_ROLES = ['utilisateur', 'gestionnaire', 'admin'];
-
     public function __construct(array $config, PDO $pdo)
     {
         parent::__construct($config, $pdo);
         $this->userModel = new UserModel($pdo);
+        $this->auditLog = new AuditLogModel($pdo);
     }
 
     private UserModel $userModel;
-
+    private AuditLogModel $auditLog;
     public function index(): void
     {
         if (!$this->requireAdmin('/admin/acces')) {
@@ -138,11 +138,34 @@ final class AdminAccessController extends BaseController
             }
         }
 
+        if ($previousRole === $role) {
+            $this->finishAction('success', 'Ce compte a déjà ce rôle, rien n’a été modifié.', '/admin/acces');
+            return;
+        }
+
         $update = $this->pdo->prepare(
-            'UPDATE utilisateur SET id_role = (SELECT id_role FROM role WHERE code = :role)
-             WHERE id_utilisateur = :id'
+            'UPDATE utilisateur
+     SET id_role = (SELECT id_role FROM role WHERE code = :role),
+         date_modification = CURRENT_TIMESTAMP
+     WHERE id_utilisateur = :id'
         );
         $update->execute(['role' => strtoupper($role), 'id' => $userId]);
+
+        if ($update->rowCount() > 0) {
+            $actorId = filter_var($_SESSION['client']['id'] ?? null, FILTER_VALIDATE_INT);
+
+            $this->auditLog->log(
+                'CHANGEMENT_ROLE',
+                $actorId === false ? null : (int) $actorId,   // l'admin qui a fait le changement
+                null,
+                'utilisateur',
+                $userId,                                       // le compte dont le rôle change
+                $previousRole,                                 // ancienne valeur : ex. 'utilisateur'
+                $role,                                         // nouvelle valeur : ex. 'gestionnaire'
+                null
+            );
+        }
+
         $this->finishAction('success', 'Les droits du compte ont été mis à jour.', '/admin/acces');
     }
 
@@ -160,8 +183,7 @@ final class AdminAccessController extends BaseController
         string $message,
         string $redirect,
         array $oldInput = []
-    ): void
-    {
+    ): void {
         if ($this->wantsJsonResponse()) {
             $this->sendJsonResponse($type === 'success' ? 200 : 422, [
                 'ok' => $type === 'success',

@@ -61,6 +61,8 @@ return static function (
             Flight::route('POST /modifier', [$adminController, 'updateOrder']);
         });
 
+        Flight::route('GET /journal', [$adminController, 'auditLogs']);
+
         // Produits
         Flight::route('GET /produits', [$adminController, 'products']);
         Flight::group('/produits', static function () use ($adminController): void {

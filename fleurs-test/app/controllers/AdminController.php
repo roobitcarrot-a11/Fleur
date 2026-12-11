@@ -29,6 +29,7 @@ final class AdminController extends BaseController
     private ProductModel $productModel;
     private OrderModel $orderModel;
     private AuditLogModel $auditLog;
+    private const AUDIT_PAGE_SIZE = 20;
     public function dashboard(): void
     {
         if (!$this->requireManager('/admin')) {
@@ -398,7 +399,7 @@ final class AdminController extends BaseController
             throw $exception;
         }
 
-        $this->finishAction('success', 'Le produit \u00ab ' . $values['nom'] . ' \u00bb a été ajouté au catalogue.', '/admin/produits');
+        $this->finishAction('success', 'Le produit « ' . $values['nom'] . ' » a été ajouté au catalogue.', '/admin/produits');
     }
 
     public function updateProduct(): void
@@ -503,6 +504,58 @@ final class AdminController extends BaseController
         $this->productModel->delete($productId, $this->currentActorUserId());
 
         $this->finishAction('success', 'Le produit a été retiré du catalogue et son historique a été enregistré.', '/admin/produits');
+    }
+
+    public function auditLogs(): void
+    {
+        if (!$this->requireAdmin('/admin/journal')) {
+            return;
+        }
+
+        $actionTypes = $this->auditLog->actionTypes();
+        $action = $this->queryString('action');
+        if (!array_key_exists($action, $actionTypes)) {
+            $action = '';
+        }
+        $userFilter = trim($this->queryString('utilisateur'));
+        $dateFrom = $this->validAuditDate($this->queryString('date_debut'));
+        $dateTo = $this->validAuditDate($this->queryString('date_fin'));
+        if ($dateFrom !== '' && $dateTo !== '' && $dateFrom > $dateTo) {
+            [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
+        }
+        $filters = [
+            'action' => $action,
+            'utilisateur' => $userFilter,
+            'date_debut' => $dateFrom,
+            'date_fin' => $dateTo,
+        ];
+        $totalLogs = $this->auditLog->count($filters);
+        $totalPages = max(1, (int) ceil($totalLogs / self::AUDIT_PAGE_SIZE));
+        $page = max(1, (int) ($this->queryString('page') ?: 1));
+        $page = min($page, $totalPages);
+
+        $this->renderPage('Admin_audit', 'Journal d’audit', [
+            'logs' => $this->auditLog->listPage(
+                self::AUDIT_PAGE_SIZE,
+                ($page - 1) * self::AUDIT_PAGE_SIZE,
+                $filters
+            ),
+            'actionTypes' => $actionTypes,
+            'filters' => $filters,
+            'page' => $page,
+            'totalPages' => $totalPages,
+            'totalLogs' => $totalLogs,
+        ]);
+    }
+
+    private function validAuditDate(string $date): string
+    {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            return '';
+        }
+        [$year, $month, $day] = array_map('intval', explode('-', $date));
+
+        return checkdate($month, $day, $year) ? $date : '';
     }
 
     public function deleteProductPermanently(): void
