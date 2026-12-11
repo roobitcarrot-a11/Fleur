@@ -18,6 +18,8 @@
         <button type="submit" class="button-link">Se connecter</button>
     </form>
 
+    <p class="account-prompt"><a href="/mot-de-passe-oublie">Mot de passe oublié ?</a></p>
+
     <p class="account-prompt">Nouveau client ? <a href="/inscription">Créer un compte</a></p>
 
     <aside class="demo-hint">

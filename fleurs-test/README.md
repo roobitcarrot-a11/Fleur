@@ -10,7 +10,9 @@ Application de boutique de fleurs développée avec PHP 8.3, Flight et PDO/SQLit
 
 Le point d’entrée `public/index.php` charge `config/bootstrap.php` pour initialiser l’application. Les routes sont déclarées dans `config/routes.php`.
 
-La connexion PDO est centralisée dans `config/database.php` et utilise `database/petal.db`. Le schéma et les données de démonstration sont définis dans `database/Schema.sql` et `database/seed.sql`. Les mots de passe des comptes sont stockés avec `password_hash()` et vérifiés avec `password_verify()`.
+La connexion PDO est centralisée dans `config/database.php` et utilise `database/petal.db`. Le schéma et les données de démonstration sont définis dans `database/sql/Schema.sql` et `database/sql/seed.sql`. Les mots de passe des comptes sont stockés avec `password_hash()` et vérifiés avec `password_verify()`.
+
+La page « Mot de passe oublié » envoie un lien valable 30 minutes. Pour que les courriels arrivent, configurez un relais de messagerie pour PHP et définissez `APP_BASE_URL` et `MAIL_FROM` dans l’environnement du serveur. Le serveur PHP local affiche un lien de développement sur la page si l’envoi échoue. Exemple : `APP_BASE_URL=http://localhost:8000 MAIL_FROM=no-reply@localhost php -S localhost:8000 -t public`. La table des jetons pour une base existante s’ajoute avec `sqlite3 database/petal.db < database/sql/20261211-password-reset.sql`.
 
 Pour ajouter le suivi des statuts à une base existante, exécuter `sqlite3 database/petal.db < database/statutCommande.sql`. Ce script conserve les lignes déjà présentes dans `statut_commande`, crée `historique_statut_commande` et initialise l’historique des commandes existantes.
 
@@ -50,5 +52,6 @@ Le script SQL conserve les données existantes et ajoute les rôles, catégories
 - Gestion des clients : `/admin/clients` (liste paginée, recherche, fiche, création, modification et suppression confirmée).
 - Gestion des comptes internes : `/admin/acces`, réservé aux administrateurs.
 - Le profil client permet la modification des informations et le changement de mot de passe après vérification de l’ancien mot de passe.
+- La récupération du mot de passe commence sur `/mot-de-passe-oublie` et utilise un lien à usage unique.
 
 Les mutations d’administration renvoient du JSON aux formulaires asynchrones. Le navigateur met à jour la vue et affiche un toast sans rechargement complet.

@@ -11,6 +11,7 @@ final class ClientController extends BaseController
         $this->cartModel = new CartModel();
         $this->productModel = new ProductModel($pdo);
         $this->auditLog = new AuditLogModel($pdo);
+        $this->passwordResetModel = new PasswordResetModel($pdo);
     }
 
 
@@ -19,6 +20,7 @@ final class ClientController extends BaseController
     private ProductModel $productModel;
 
     private AuditLogModel $auditLog;
+    private PasswordResetModel $passwordResetModel;
     private function currentClient(): ?array
     {
         $client = $_SESSION['client'] ?? null;
@@ -108,6 +110,134 @@ final class ClientController extends BaseController
         $this->renderPage('connexion', 'Connexion', [
             'oldInput' => $this->consumeOldInput(),
         ]);
+    }
+
+    public function forgotPasswordForm(): void
+    {
+        $developmentResetUrl = $_SESSION['development_reset_url'] ?? null;
+        $developmentResetMessage = $_SESSION['development_reset_message'] ?? null;
+        unset($_SESSION['development_reset_url']);
+        unset($_SESSION['development_reset_message']);
+        $this->renderPage('mot_de_passe_oublie', 'Mot de passe oublié', [
+            'oldInput' => $this->consumeOldInput(),
+            'developmentResetUrl' => is_string($developmentResetUrl) ? $developmentResetUrl : null,
+            'developmentResetMessage' => is_string($developmentResetMessage) ? $developmentResetMessage : null,
+        ]);
+    }
+
+    public function requestPasswordReset(): void
+    {
+        if (!$this->requireCsrf('/mot-de-passe-oublie')) {
+            return;
+        }
+
+        $email = strtolower($this->postString('email'));
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 180) {
+            $this->setFlash('error', 'Saisissez une adresse e-mail valide.', ['email' => $email]);
+            Flight::redirect('/mot-de-passe-oublie', 303);
+            return;
+        }
+
+        $developmentResetUrl = null;
+        $requestHost = (string) ($_SERVER['HTTP_HOST'] ?? '');
+        $requestHostname = strtolower((string) parse_url('http://' . $requestHost, PHP_URL_HOST));
+        $isLocalHost = in_array($requestHostname, ['localhost', '127.0.0.1', '::1'], true)
+            || str_ends_with($requestHostname, '.localhost');
+        $localDevelopment = PHP_SAPI === 'cli-server'
+            || getenv('APP_ENV') === 'development'
+            || $isLocalHost;
+        unset($_SESSION['development_reset_message']);
+        try {
+            $account = $this->userModel->findByEmail($email);
+            if ($account !== null) {
+                $token = $this->passwordResetModel->createToken((int) $account['id'], !$localDevelopment);
+                if ($token !== null) {
+                    $baseUrl = rtrim((string) ($this->config['base_url'] ?? ''), '/');
+                    if ($baseUrl === '') {
+                        $host = (string) ($_SERVER['HTTP_HOST'] ?? 'localhost');
+                        if (!preg_match('/^[A-Za-z0-9.:[\]-]+$/', $host)) {
+                            $host = 'localhost';
+                        }
+                        $scheme = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'http';
+                        $baseUrl = $scheme . '://' . $host;
+                    }
+                    $resetUrl = $baseUrl . '/reinitialiser-mot-de-passe?token=' . rawurlencode($token);
+                    if ($localDevelopment) {
+                        $developmentResetUrl = $resetUrl;
+                    }
+                    $message = "Bonjour {$account['nom']},\n\n"
+                        . "Pour choisir un nouveau mot de passe, ouvrez ce lien dans les 30 minutes :\n"
+                        . $resetUrl . "\n\nSi vous n’avez pas demandé cette réinitialisation, ignorez ce message.";
+                    $from = str_replace(["\r", "\n"], '', (string) ($this->config['mail_from'] ?? 'no-reply@localhost'));
+                    if (!mail(
+                        $email,
+                        'Réinitialisation de votre mot de passe',
+                        $message,
+                        "From: {$from}\r\nContent-Type: text/plain; charset=UTF-8"
+                    )) {
+                        error_log('Échec de l’envoi du courriel de réinitialisation pour le compte ' . (int) $account['id']);
+                    }
+                }
+            } elseif ($localDevelopment) {
+                $_SESSION['development_reset_message'] = 'Cette adresse n’a pas été trouvée dans la base SQLite utilisée par le serveur.';
+            }
+        } catch (Throwable $exception) {
+            error_log('Demande de réinitialisation impossible : ' . $exception->getMessage());
+            if ($localDevelopment) {
+                $_SESSION['development_reset_message'] = 'Erreur locale : ' . $exception->getMessage();
+            }
+        }
+
+        if ($developmentResetUrl !== null) {
+            $_SESSION['development_reset_url'] = $developmentResetUrl;
+        } else {
+            unset($_SESSION['development_reset_url']);
+        }
+
+        $this->setFlash(
+            'success',
+            'Si un compte correspond à cette adresse, un lien de réinitialisation lui a été envoyé.'
+        );
+        Flight::redirect('/mot-de-passe-oublie', 303);
+    }
+
+    public function resetPasswordForm(): void
+    {
+        $token = $this->queryString('token');
+        if (!$this->passwordResetModel->isValid($token)) {
+            $this->setFlash('error', 'Ce lien est invalide ou expiré. Demandez un nouveau lien.');
+            Flight::redirect('/mot-de-passe-oublie', 303);
+            return;
+        }
+
+        $this->renderPage('reinitialiser_mot_de_passe', 'Choisir un nouveau mot de passe', [
+            'token' => $token,
+        ]);
+    }
+
+    public function resetPassword(): void
+    {
+        if (!$this->requireCsrf('/mot-de-passe-oublie')) {
+            return;
+        }
+
+        $token = $this->postString('token');
+        $password = $this->postRawString('mot_de_passe');
+        $confirmation = $this->postRawString('confirmation_mot_de_passe');
+        if (strlen($password) < 8 || strlen($password) > 72 || $password !== $confirmation) {
+            $this->setFlash('error', 'Le mot de passe doit contenir 8 à 72 octets et les deux saisies doivent correspondre.');
+            Flight::redirect('/reinitialiser-mot-de-passe?token=' . rawurlencode($token), 303);
+            return;
+        }
+
+        if (!$this->passwordResetModel->resetPassword($token, password_hash($password, PASSWORD_DEFAULT))) {
+            $this->setFlash('error', 'Ce lien a déjà été utilisé ou a expiré. Demandez-en un nouveau.');
+            Flight::redirect('/mot-de-passe-oublie', 303);
+            return;
+        }
+
+        $this->setFlash('success', 'Votre mot de passe a été modifié. Vous pouvez vous connecter.');
+        Flight::redirect('/connexion', 303);
     }
 
     public function login(): void

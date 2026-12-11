@@ -26,6 +26,7 @@ require_once $root . $separator . 'app' . $separator . 'models' . $separator . '
 require_once $root . $separator . 'app' . $separator . 'models' . $separator . 'OrderModel.php';
 require_once $root . $separator . 'app' . $separator . 'models' . $separator . 'CartModel.php';
 require_once $root . $separator . 'app' . $separator . 'models' . $separator . 'AuditLogModel.php';
+require_once $root . $separator . 'app' . $separator . 'models' . $separator . 'PasswordResetModel.php';
 require_once $root . $separator . 'app' . $separator . 'controllers' . $separator . 'CatalogueController.php';
 require_once $root . $separator . 'app' . $separator . 'controllers' . $separator . 'ClientController.php';
 require_once $root . $separator . 'app' . $separator . 'controllers' . $separator . 'AdminController.php';

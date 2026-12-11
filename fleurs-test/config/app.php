@@ -7,6 +7,8 @@ $separator = DIRECTORY_SEPARATOR;
 
 return [
     'name' => 'Tiana Petals',
+    'base_url' => rtrim((string) (getenv('APP_BASE_URL') ?: ''), '/'),
+    'mail_from' => (string) (getenv('MAIL_FROM') ?: 'no-reply@localhost'),
     'paths' => [
         'root' => $root,
         'controllers' => $root . $separator . 'app' . $separator . 'controllers',
