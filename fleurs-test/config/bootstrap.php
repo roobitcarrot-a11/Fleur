@@ -42,7 +42,9 @@ require_once $root . $separator . 'app' . $separator . 'api' . $separator . 'Rep
 
 Flight::set('pdo', $pdo);
 Flight::set('config', $config);
+Flight::view()->path = $config['paths']['views'];
 Flight::view()->restrictToPath = true;
+Flight::set('flight.debug', true);
 
 $catalogueController = new CatalogueController($config, $pdo);
 $clientController = new ClientController($config, $pdo);

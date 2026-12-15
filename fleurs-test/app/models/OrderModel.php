@@ -343,4 +343,52 @@ class OrderModel
             throw $exception;
         }
     }
+    public function deleteByReference(string $reference): bool
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT c.id_commande, sc.code AS status_code
+         FROM commande AS c
+         INNER JOIN statut_commande AS sc ON sc.id_statut = c.id_statut
+         WHERE c.reference = :reference LIMIT 1'
+        );
+        $statement->execute(['reference' => $reference]);
+        $order = $statement->fetch(PDO::FETCH_ASSOC);
+
+        // Anciennes commandes du fichier JSON
+        if ($order === false) {
+            $found = false;
+            JsonStore::updateList(
+                $this->jsonOrdersPath,
+                static function (array $orders) use ($reference, &$found): array {
+                    $kept = [];
+                    foreach ($orders as $item) {
+                        if (($item['id'] ?? null) === $reference) {
+                            $found = true;
+                            continue;
+                        }
+                        $kept[] = $item;
+                    }
+                    return $kept;
+                }
+            );
+            return $found;
+        }
+
+        $this->pdo->beginTransaction();
+        try {
+            // Une commande supprimée sans être annulée rend ses articles au stock
+            $this->syncStock((int) $order['id_commande'], (string) $order['status_code'], 'ANNULE', null);
+
+            $delete = $this->pdo->prepare('DELETE FROM commande WHERE id_commande = :id');
+            $delete->execute(['id' => (int) $order['id_commande']]);
+            $deleted = $delete->rowCount() > 0;
+            $this->pdo->commit();
+            return $deleted;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
 }

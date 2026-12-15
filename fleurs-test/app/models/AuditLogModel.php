@@ -9,6 +9,8 @@ final class AuditLogModel
     {
     }
 
+    
+
     public function log(
         string $typeCode,
         ?int $userId = null,
