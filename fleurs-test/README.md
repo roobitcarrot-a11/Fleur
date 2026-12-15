@@ -10,6 +10,8 @@ Application de boutique de fleurs développée avec PHP 8.3, Flight et PDO/SQLit
 
 Le point d’entrée `public/index.php` charge `config/bootstrap.php` pour initialiser l’application. Les routes sont déclarées dans `config/routes.php`.
 
+Pour une explication détaillée du fonctionnement de Flight, des routes, contrôleurs, modèles, vues et de l’API, consulter [EXPLICATION-CODE.md](EXPLICATION-CODE.md).
+
 La connexion PDO est centralisée dans `config/database.php` et utilise `database/petal.db`. Le schéma et les données de démonstration sont définis dans `database/sql/Schema.sql` et `database/sql/seed.sql`. Les mots de passe des comptes sont stockés avec `password_hash()` et vérifiés avec `password_verify()`.
 
 La page « Mot de passe oublié » envoie un lien valable 30 minutes. Pour que les courriels arrivent, configurez un relais de messagerie pour PHP et définissez `APP_BASE_URL` et `MAIL_FROM` dans l’environnement du serveur. Le serveur PHP local affiche un lien de développement sur la page si l’envoi échoue. Exemple : `APP_BASE_URL=http://localhost:8000 MAIL_FROM=no-reply@localhost php -S localhost:8000 -t public`. La table des jetons pour une base existante s’ajoute avec `sqlite3 database/petal.db < database/sql/20261211-password-reset.sql`.
