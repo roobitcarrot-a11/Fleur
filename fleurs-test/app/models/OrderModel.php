@@ -4,9 +4,39 @@ declare(strict_types=1);
 
 class OrderModel
 {
-    public function __construct(protected PDO $pdo, protected string $jsonOrdersPath) {}
+    public function __construct(protected PDO $pdo, protected string $jsonOrdersPath)
+    {
+        $this->productModel = new ProductModel($pdo);
+    }
+    private ProductModel $productModel;
 
-    public function create(int $clientId, string $paymentMethod, ?string $paymentReference, array $articles, float $total): string
+    //=== Adapte au webService ===
+
+    /** @return list<array<string, mixed>> */
+    public static function lister(PDO $pdo): array
+    {
+        return self::depuis($pdo)->loadOrders();
+    }
+
+    public static function trouver(PDO $pdo, int $id): ?array
+    {
+        foreach (self::depuis($pdo)->loadOrders() as $order) {
+            if ((int) ($order['database_id'] ?? 0) === $id) {
+                return $order;
+            }
+        }
+
+        return null;
+    }
+
+    private static function depuis(PDO $pdo): self
+    {
+        $config = Flight::get('config');
+
+        return new self($pdo, $config['paths']['orders'] ?? 'orders.json');
+    }
+    // ======================================================================-
+    public function create(int $clientId, string $paymentMethod, ?string $paymentReference, array $articles, float $total, ?int $actorUserId = null): string
     {
         $clientStatement = $this->pdo->prepare(
             'SELECT c.id_client, u.adresse_livraison
@@ -41,13 +71,17 @@ class OrderModel
                 'total' => $total,
             ]);
             $orderId = (int) $this->pdo->lastInsertId();
-
             $lineInsert = $this->pdo->prepare(
                 'INSERT INTO commande_article
                     (id_commande, id_produit, nom_produit, prix_unitaire, quantite)
                  VALUES (:commande, :produit, :nom, :prix, :quantite)'
             );
+
             foreach ($articles as $article) {
+                if (!$this->productModel->decrementStock((int) $article['produit_id'], (int) $article['quantite'], $actorUserId)) {
+                    throw new DomainException('Stock insuffisant pour « ' . $article['nom'] . ' ».');
+                }
+
                 $lineInsert->execute([
                     'commande' => $orderId,
                     'produit' => $article['produit_id'],
@@ -118,8 +152,10 @@ class OrderModel
             $quantity = (int) $line['quantite'];
             $linesByOrder[(string) $line['reference']][] = [
                 'produit_id' => $line['produit_id'] === null ? null : (int) $line['produit_id'],
-                'nom' => (string) $line['nom_produit'], 'quantite' => $quantity,
-                'prix_unitaire' => $unitPrice, 'sous_total' => round($unitPrice * $quantity, 2),
+                'nom' => (string) $line['nom_produit'],
+                'quantite' => $quantity,
+                'prix_unitaire' => $unitPrice,
+                'sous_total' => round($unitPrice * $quantity, 2),
             ];
         }
 
@@ -177,6 +213,38 @@ class OrderModel
 
         return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
+    /**
+     * Annulation : les articles retournent en stock.
+     * Sortie de l'état « annulé » : les articles sont à nouveau retirés du stock.
+     * À appeler dans une transaction.
+     */
+    private function syncStock(int $orderId, string $oldCode, string $newCode, ?int $actorUserId): void
+    {
+        $cancelling = $newCode === 'ANNULE' && $oldCode !== 'ANNULE';
+        $reviving = $oldCode === 'ANNULE' && $newCode !== 'ANNULE';
+        if (!$cancelling && !$reviving) {
+            return;
+        }
+
+        $statement = $this->pdo->prepare(
+            'SELECT id_produit, nom_produit, quantite
+         FROM commande_article
+         WHERE id_commande = :id AND id_produit IS NOT NULL'
+        );
+        $statement->execute(['id' => $orderId]);
+
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $line) {
+            $productId = (int) $line['id_produit'];
+            $quantity = (int) $line['quantite'];
+            if ($cancelling) {
+                $this->productModel->restoreStock($productId, $quantity, $actorUserId);
+            } elseif (!$this->productModel->decrementStock($productId, $quantity, $actorUserId)) {
+                throw new DomainException(
+                    'Stock insuffisant pour « ' . $line['nom_produit'] . ' » : impossible de réactiver cette commande.'
+                );
+            }
+        }
+    }
 
     public function updateStatus(string $orderId, string $status, ?string $courier, ?int $actorUserId = null): bool
     {
@@ -190,9 +258,9 @@ class OrderModel
 
         $orderStatement = $this->pdo->prepare(
             'SELECT c.id_commande, sc.code AS status_code
-             FROM commande AS c
-             INNER JOIN statut_commande AS sc ON sc.id_statut = c.id_statut
-             WHERE c.reference = :reference LIMIT 1'
+         FROM commande AS c
+         INNER JOIN statut_commande AS sc ON sc.id_statut = c.id_statut
+         WHERE c.reference = :reference LIMIT 1'
         );
         $orderStatement->execute(['reference' => $orderId]);
         $currentOrder = $orderStatement->fetch(PDO::FETCH_ASSOC);
@@ -232,28 +300,37 @@ class OrderModel
         try {
             $update = $this->pdo->prepare(
                 'UPDATE commande SET id_statut = (SELECT id_statut FROM statut_commande WHERE code = :status),
-                                     id_livreur = :livreur WHERE id_commande = :id'
+                                 id_livreur = :livreur WHERE id_commande = :id'
             );
             $update->execute([
-                'status' => $statusCode, 'livreur' => $courierId,
+                'status' => $statusCode,
+                'livreur' => $courierId,
                 'id' => (int) $currentOrder['id_commande'],
             ]);
 
             if ($currentOrder['status_code'] !== $statusCode) {
                 $historyInsert = $this->pdo->prepare(
                     'INSERT INTO historique_statut_commande
-                        (id_commande, id_statut, id_utilisateur)
-                     VALUES (
-                        :commande,
-                        (SELECT id_statut FROM statut_commande WHERE code = :status),
-                        :utilisateur
-                     )'
+                    (id_commande, id_statut, id_utilisateur)
+                 VALUES (
+                    :commande,
+                    (SELECT id_statut FROM statut_commande WHERE code = :status),
+                    :utilisateur
+                 )'
                 );
                 $historyInsert->execute([
                     'commande' => (int) $currentOrder['id_commande'],
                     'status' => $statusCode,
                     'utilisateur' => $actorUserId,
                 ]);
+
+                // Seule ligne ajoutée : remise en stock / retrait selon le changement de statut
+                $this->syncStock(
+                    (int) $currentOrder['id_commande'],
+                    (string) $currentOrder['status_code'],
+                    $statusCode,
+                    $actorUserId
+                );
             }
 
             $updated = $update->rowCount() > 0;

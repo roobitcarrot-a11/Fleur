@@ -222,8 +222,14 @@ final class ClientController extends BaseController
         }
 
         try {
-            if (!mail((string) $account['email'], 'Vérification de votre adresse e-mail', $message,
-                "From: {$from}\r\nContent-Type: text/plain; charset=UTF-8")) {
+            if (
+                !mail(
+                    (string) $account['email'],
+                    'Vérification de votre adresse e-mail',
+                    $message,
+                    "From: {$from}\r\nContent-Type: text/plain; charset=UTF-8"
+                )
+            ) {
                 error_log('Échec de l’envoi du courriel de vérification pour le compte ' . (int) $account['id']);
             }
         } catch (Throwable $exception) {
@@ -344,12 +350,14 @@ final class ClientController extends BaseController
                         . "Pour choisir un nouveau mot de passe, ouvrez ce lien dans les 30 minutes :\n"
                         . $resetUrl . "\n\nSi vous n’avez pas demandé cette réinitialisation, ignorez ce message.";
                     $from = str_replace(["\r", "\n"], '', (string) ($this->config['mail_from'] ?? 'no-reply@localhost'));
-                    if (!mail(
-                        $email,
-                        'Réinitialisation de votre mot de passe',
-                        $message,
-                        "From: {$from}\r\nContent-Type: text/plain; charset=UTF-8"
-                    )) {
+                    if (
+                        !mail(
+                            $email,
+                            'Réinitialisation de votre mot de passe',
+                            $message,
+                            "From: {$from}\r\nContent-Type: text/plain; charset=UTF-8"
+                        )
+                    ) {
                         error_log('Échec de l’envoi du courriel de réinitialisation pour le compte ' . (int) $account['id']);
                     }
                 }
@@ -461,9 +469,9 @@ final class ClientController extends BaseController
 
         $this->auditLog->log(
             'CONNEXION_ECHOUEE',
-            null,                                           
-            mb_substr($email, 0, 180),                      
-            is_array($account) ? 'utilisateur' : null,      
+            null,
+            mb_substr($email, 0, 180),
+            is_array($account) ? 'utilisateur' : null,
             is_array($account) ? (int) $account['id'] : null,
             null,
             null,
@@ -560,8 +568,14 @@ final class ClientController extends BaseController
                 $from = str_replace(["\r", "\n"], '', (string) ($this->config['mail_from'] ?? 'no-reply@localhost'));
                 $body = "Bonjour {$client['nom']},\n\nPour confirmer votre nouvelle adresse e-mail, ouvrez ce lien dans les 24 heures :\n{$url}\n\nVotre adresse actuelle reste inchangée jusqu’à cette confirmation.";
                 try {
-                    if (!mail($newEmail, 'Confirmez votre nouvelle adresse e-mail', $body,
-                        "From: {$from}\r\nContent-Type: text/plain; charset=UTF-8")) {
+                    if (
+                        !mail(
+                            $newEmail,
+                            'Confirmez votre nouvelle adresse e-mail',
+                            $body,
+                            "From: {$from}\r\nContent-Type: text/plain; charset=UTF-8"
+                        )
+                    ) {
                         error_log('Échec de l’envoi du lien de changement d’adresse au compte ' . (int) $client['id']);
                     }
                 } catch (Throwable $exception) {
@@ -859,7 +873,8 @@ final class ClientController extends BaseController
             $paymentMethod,
             $paymentReference === '' ? null : $paymentReference,
             $articles,
-            (float) $this->itemsTotal($articles)
+            (float) $this->itemsTotal($articles),
+            (int) $client['id']
         );
 
         if (isset($_SESSION['achat_direct'])) {

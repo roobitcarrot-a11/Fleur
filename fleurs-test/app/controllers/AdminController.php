@@ -416,7 +416,8 @@ final class AdminController extends BaseController
                     'sous_total' => $subtotal,
                 ]
             ],
-            $subtotal
+            $subtotal,
+            $this->currentActorUserId()
         );
 
         $this->finishAction(

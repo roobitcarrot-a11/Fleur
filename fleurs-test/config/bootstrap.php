@@ -36,7 +36,12 @@ require_once $root . $separator . 'app' . $separator . 'controllers' . $separato
 require_once $root . $separator . 'app' . $separator . 'controllers' . $separator . 'ClientManagementController.php';
 require_once $root . $separator . 'app' . $separator . 'controllers' . $separator . 'AdminAccessController.php';
 
-Flight::view()->path = $config['paths']['views'];
+require_once $root . $separator . 'app' . $separator . 'api' . $separator . 'v1' . $separator . 'CommandeControllerV1.php';
+require_once $root . $separator . 'app' . $separator . 'api' . $separator . 'Reponse.php';
+
+
+Flight::set('pdo', $pdo);
+Flight::set('config', $config);
 Flight::view()->restrictToPath = true;
 
 $catalogueController = new CatalogueController($config, $pdo);
@@ -54,4 +59,3 @@ $registerRoutes(
     $adminAccessController
 );
 
-Flight::start();

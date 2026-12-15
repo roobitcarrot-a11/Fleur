@@ -45,7 +45,8 @@ class ProductModel
         );
 
         return array_map(fn(array $product): array => array_merge(
-            $this->format($product), ['deleted_at' => (string) $product['deleted_at']]
+            $this->format($product),
+            ['deleted_at' => (string) $product['deleted_at']]
         ), $statement->fetchAll());
     }
 
@@ -62,7 +63,8 @@ class ProductModel
         $product = $statement->fetch(PDO::FETCH_ASSOC);
 
         return $product === false ? null : array_merge(
-            $this->format($product), ['deleted_at' => (string) $product['deleted_at']]
+            $this->format($product),
+            ['deleted_at' => (string) $product['deleted_at']]
         );
     }
     public function deactivate(int $productId): void
@@ -149,7 +151,37 @@ class ProductModel
             throw $exception;
         }
     }
+    public function decrementStock(int $id, int $quantity, ?int $actorUserId = null): bool
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE produit
+         SET stock = stock - :quantite, date_modification = CURRENT_TIMESTAMP
+         WHERE id_produit = :id
+           AND stock >= :quantite_min
+           AND actif = 1
+           AND deleted_at IS NULL'
+        );
+        $statement->execute(['quantite' => $quantity, 'quantite_min' => $quantity, 'id' => $id]);
+        if ($statement->rowCount() === 0) {
+            return false;
+        }
 
+        $this->recordHistory($id, 'VENTE', $actorUserId);
+        return true;
+    }
+
+    public function restoreStock(int $id, int $quantity, ?int $actorUserId = null): void
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE produit
+         SET stock = stock + :quantite, date_modification = CURRENT_TIMESTAMP
+         WHERE id_produit = :id'
+        );
+        $statement->execute(['quantite' => $quantity, 'id' => $id]);
+        if ($statement->rowCount() > 0) {
+            $this->recordHistory($id, 'RETOUR_STOCK', $actorUserId);
+        }
+    }
     public function update(int $id, string $name, string $type, float $price, int $promo, int $stock, ?string $imagePath, string $description, ?int $actorUserId = null): bool
     {
         $this->pdo->beginTransaction();
