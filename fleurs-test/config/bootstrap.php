@@ -39,6 +39,7 @@ require_once $root . $separator . 'app' . $separator . 'controllers' . $separato
 require_once $root . $separator . 'app' . $separator . 'api' . $separator . 'v1' . $separator . 'CommandeControllerV1.php';
 require_once $root . $separator . 'app' . $separator . 'api' . $separator . 'Reponse.php';
 
+require_once $root . $separator . 'app' . $separator . 'api' . $separator . 'v1' . $separator . 'CommandePresenterV1.php';
 
 Flight::set('pdo', $pdo);
 Flight::set('config', $config);

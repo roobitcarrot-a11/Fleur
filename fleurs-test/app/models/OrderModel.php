@@ -234,9 +234,49 @@ class OrderModel
         return array_values($ordersByReference);
     }
 
-    public function listAll($roleFilter = null, $status = null, $search = null): array
+    // public function listAll($roleFilter = null, $status = null, $search = null): array
+    // {
+    //     return $this->loadOrders();
+    // }
+    public function listAll(
+        $roleFilter = null,
+        ?string $status = null,
+        $search = null,
+        ?int $limit = null,
+        int $offset = 0
+    ): array {
+        $orders = $this->loadOrders();
+
+        if ($status !== null && trim($status) !== '') {
+            $status = trim($status);
+            $orders = array_values(array_filter(
+                $orders,
+                static fn(array $order): bool =>
+                    ($order['statut'] ?? null) === $status
+            ));
+        }
+
+        $offset = max(0, $offset);
+
+        return $limit === null
+            ? array_slice($orders, $offset)
+            : array_slice($orders, $offset, max(0, $limit));
+    }
+
+    public function countAll(?string $status = null): int
     {
-        return $this->loadOrders();
+        $orders = $this->loadOrders();
+
+        if ($status !== null && trim($status) !== '') {
+            $status = trim($status);
+            $orders = array_filter(
+                $orders,
+                static fn(array $order): bool =>
+                    ($order['statut'] ?? null) === $status
+            );
+        }
+
+        return count($orders);
     }
 
     public function countOverduePending(int $hours): int

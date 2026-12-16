@@ -54,7 +54,12 @@ class CommandeControllerV1
 
     public static function lister(): void
     {
-        Reponse::ok(self::orderModel()->listAll());
+        // Reponse::ok(self::orderModel()->listAll());
+
+        Reponse::ok(array_map(
+            [CommandePresenterV1::class, 'presenter'],
+            self::orderModel()->listAll()
+        ));
     }
 
     public static function lire(string $id): void
@@ -66,7 +71,9 @@ class CommandeControllerV1
             return;
         }
 
-        Reponse::ok($commande);
+        // Reponse::ok($commande);
+
+        Reponse::ok(CommandePresenterV1::presenter($commande));
     }
 
     // ==== PARTIE4 ====
@@ -132,8 +139,9 @@ class CommandeControllerV1
         }
 
         Flight::response()->header('Location', "/api/v1/commandes/$reference");
-        Reponse::ok(self::orderModel()->findByReference($reference), 201);
-    }
+        // Reponse::ok(self::orderModel()->findByReference($reference), 201);
+        Reponse::ok(CommandePresenterV1::presenter(self::orderModel()->findByReference($reference)), 201);
+        }
 
     public static function modifier(string $id): void
     {
@@ -169,7 +177,9 @@ class CommandeControllerV1
         }
 
 
-        Reponse::ok($model->findByReference($id));
+        // Reponse::ok($model->findByReference($id));
+
+        Reponse::ok(CommandePresenterV1::presenter($model->findByReference($id)));
     }
 
     public static function supprimer(string $id): void
