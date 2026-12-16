@@ -11,7 +11,8 @@ class OrderModel
     private ProductModel $productModel;
 
     //=== Adapte au webService ===
-
+    public const STATUTS = ['en attente', 'en cours', 'livré', 'annulé'];
+    public const MODES_PAIEMENT = ['mobile_money', 'cash'];
     /** @return list<array<string, mixed>> */
     public static function lister(PDO $pdo): array
     {
@@ -34,6 +35,61 @@ class OrderModel
         $config = Flight::get('config');
 
         return new self($pdo, $config['paths']['orders'] ?? 'orders.json');
+    }
+
+    /*  Fonction valider */
+    public static function valider(array $data, bool $creation = true): array
+    {
+        $erreurs = [];
+
+        if ($creation) {
+            $clientId = filter_var($data['client_id'] ?? null, FILTER_VALIDATE_INT);
+            if ($clientId === false || $clientId < 1) {
+                $erreurs['client_id'] = 'entier positif attendu';
+            }
+
+            if (!in_array($data['mode_paiement'] ?? null, self::MODES_PAIEMENT, true)) {
+                $erreurs['mode_paiement'] = 'valeur attendue : ' . implode(' ou ', self::MODES_PAIEMENT);
+            }
+
+            $referencePaiement = $data['reference_paiement'] ?? null;
+            if ($referencePaiement !== null && (!is_string($referencePaiement) || strlen($referencePaiement) > 100)) {
+                $erreurs['reference_paiement'] = 'texte de 100 caractères maximum attendu';
+            }
+
+            if (!array_key_exists('articles', $data)) {
+                $erreurs['articles'] = 'obligatoire';
+            }
+        } else {
+            if (!array_key_exists('statut', $data) && !array_key_exists('livreur', $data) && !array_key_exists('articles', $data)) {
+                $erreurs['corps'] = 'envoyez statut, livreur et/ou articles';
+            }
+            if (array_key_exists('statut', $data) && !in_array($data['statut'], self::STATUTS, true)) {
+                $erreurs['statut'] = 'valeur attendue : ' . implode(', ', self::STATUTS);
+            }
+            if (array_key_exists('livreur', $data) && $data['livreur'] !== null && !is_string($data['livreur'])) {
+                $erreurs['livreur'] = 'texte ou null attendu';
+            }
+        }
+
+        if (array_key_exists('articles', $data)) {
+            if (!is_array($data['articles']) || $data['articles'] === []) {
+                $erreurs['articles'] = 'liste non vide attendue';
+            } else {
+                foreach ($data['articles'] as $i => $ligne) {
+                    $produitId = is_array($ligne) ? filter_var($ligne['produit_id'] ?? null, FILTER_VALIDATE_INT) : false;
+                    $quantite = is_array($ligne) ? filter_var($ligne['quantite'] ?? null, FILTER_VALIDATE_INT) : false;
+                    if ($produitId === false || $produitId < 1) {
+                        $erreurs["articles[$i].produit_id"] = 'entier positif attendu';
+                    }
+                    if ($quantite === false || $quantite < 1 || $quantite > 99) {
+                        $erreurs["articles[$i].quantite"] = 'entier entre 1 et 99 attendu';
+                    }
+                }
+            }
+        }
+
+        return $erreurs;
     }
     // ======================================================================-
     public function create(int $clientId, string $paymentMethod, ?string $paymentReference, array $articles, float $total, ?int $actorUserId = null): string

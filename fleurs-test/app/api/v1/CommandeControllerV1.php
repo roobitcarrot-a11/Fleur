@@ -12,6 +12,21 @@ class CommandeControllerV1
         return $pdo;
     }
 
+    /** Accepte un id numérique (1) ou une référence (CMD-...) et retourne la référence. */
+    private static function resoudre(string $id): string
+    {
+        if (!ctype_digit($id)) {
+            return $id;
+        }
+
+        $statement = self::pdo()->prepare('SELECT reference FROM commande WHERE id_commande = :id');
+        $statement->execute(['id' => (int) $id]);
+        $reference = $statement->fetchColumn();
+
+        // Id inconnu : on laisse la valeur telle quelle, le 404 sera renvoyé plus loin
+        return is_string($reference) ? $reference : $id;
+    }
+
     /** Lit le corps JSON, ou répond 400 et retourne null. */
     private static function lireCorps(): ?array
     {
@@ -44,6 +59,7 @@ class CommandeControllerV1
 
     public static function lire(string $id): void
     {
+        $id = self::resoudre($id);
         $commande = self::orderModel()->findByReference($id);
         if ($commande === null) {
             Reponse::erreur('Commande introuvable', 404);
@@ -60,21 +76,16 @@ class CommandeControllerV1
         if ($data === null) {
             return;
         }
-
-        $clientId = filter_var($data['client_id'] ?? null, FILTER_VALIDATE_INT);
-        $mode = $data['mode_paiement'] ?? null;
-        $referencePaiement = $data['reference_paiement'] ?? null;
-        $lignes = $data['articles'] ?? null;
-
-        if (
-            $clientId === false || $clientId < 1
-            || !in_array($mode, ['mobile_money', 'cash'], true)
-            || ($referencePaiement !== null && (!is_string($referencePaiement) || strlen($referencePaiement) > 100))
-            || !is_array($lignes) || $lignes === []
-        ) {
-            Reponse::erreur('Champs invalides : client_id, mode_paiement et articles sont obligatoires.', 400);
+        $erreurs = OrderModel::valider($data);
+        if ($erreurs !== []) {
+            Reponse::erreur('Données invalides', 400, $erreurs);
             return;
         }
+
+        $clientId = (int) $data['client_id'];
+        $mode = $data['mode_paiement'];
+        $referencePaiement = $data['reference_paiement'] ?? null;
+        $lignes = $data['articles'];
 
         $client = (new UserModel(self::pdo()))->findById($clientId);
         if ($client === false || ($client['role'] ?? '') !== 'client' || $client['client_id'] === null) {
@@ -86,13 +97,8 @@ class CommandeControllerV1
         $articles = [];
         $total = 0.0;
         foreach ($lignes as $ligne) {
-            $produitId = is_array($ligne) ? filter_var($ligne['produit_id'] ?? null, FILTER_VALIDATE_INT) : false;
-            $quantite = is_array($ligne) ? filter_var($ligne['quantite'] ?? null, FILTER_VALIDATE_INT) : false;
-            if ($produitId === false || $produitId < 1 || $quantite === false || $quantite < 1 || $quantite > 99) {
-                Reponse::erreur('Chaque article doit avoir un produit_id et une quantite (1 à 99).', 400);
-                return;
-            }
-
+            $produitId = (int) $ligne['produit_id'];
+            $quantite = (int) $ligne['quantite'];
             $produit = $produits->findById($produitId);
             if ($produit === null) {
                 Reponse::erreur("Le produit $produitId est introuvable.", 400);
@@ -131,8 +137,16 @@ class CommandeControllerV1
 
     public static function modifier(string $id): void
     {
+        $id = self::resoudre($id);
+
         $data = self::lireCorps();
         if ($data === null) {
+            return;
+        }
+
+        $erreurs = OrderModel::valider($data, false);
+        if ($erreurs !== []) {
+            Reponse::erreur('Données invalides', 400, $erreurs);
             return;
         }
 
@@ -143,35 +157,24 @@ class CommandeControllerV1
             return;
         }
 
-        $statut = $data['statut'] ?? null;
-        // Sans clé "livreur" dans le corps, on garde le livreur actuel
+        // Ce qui n'est pas envoyé reste inchangé
+        $statut = $data['statut'] ?? $commande['statut'];
         $livreur = array_key_exists('livreur', $data) ? $data['livreur'] : ($commande['livreur'] ?? null);
         if (
-            !in_array($statut, ['en attente', 'en cours', 'livré', 'annulé'], true)
-            || ($livreur !== null && !is_string($livreur))
+            (array_key_exists('statut', $data) || array_key_exists('livreur', $data))
+            && !$model->updateStatus($id, $statut, $livreur === '' ? null : $livreur)
         ) {
-            Reponse::erreur('Champs invalides : statut (en attente, en cours, livré, annulé) et livreur (texte ou null).', 400);
-            return;
-        }
-
-        try {
-            $modifie = $model->updateStatus($id, $statut, $livreur === '' ? null : $livreur);
-        } catch (DomainException $exception) {
-            // Réactivation d'une commande annulée sans stock suffisant
-            Reponse::erreur($exception->getMessage(), 400);
-            return;
-        }
-
-        if (!$modifie) {
             Reponse::erreur('Livreur inconnu ou inactif.', 400);
             return;
         }
+
 
         Reponse::ok($model->findByReference($id));
     }
 
     public static function supprimer(string $id): void
     {
+        $id = self::resoudre($id);
         if (!self::orderModel()->deleteByReference($id)) {
             Reponse::erreur('Commande introuvable', 404);
             return;
