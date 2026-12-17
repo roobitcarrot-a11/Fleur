@@ -39,11 +39,16 @@ require_once $root . $separator . 'app' . $separator . 'controllers' . $separato
 require_once $root . $separator . 'app' . $separator . 'api' . $separator . 'v1' . $separator . 'CommandeControllerV1.php';
 require_once $root . $separator . 'app' . $separator . 'api' . $separator . 'Reponse.php';
 
+require_once $root . $separator . 'app' . $separator . 'api' . $separator . 'v1' . $separator . 'CommandePresenterV1.php';
+require_once $root . $separator . 'app' . $separator . 'api' . $separator . 'v2' . $separator . 'CommandePresenterV2.php';
+require_once $root . $separator . 'app' . $separator . 'api' . $separator . 'v2' . $separator . 'CommandeControllerV2.php';
 
+require_once $root . $separator . 'app' . $separator . 'api' . $separator . 'DeprecationMiddleware.php';
 Flight::set('pdo', $pdo);
 Flight::set('config', $config);
 Flight::view()->path = $config['paths']['views'];
 Flight::view()->restrictToPath = true;
+Flight::set('flight.debug', true);
 
 $catalogueController = new CatalogueController($config, $pdo);
 $clientController = new ClientController($config, $pdo);
