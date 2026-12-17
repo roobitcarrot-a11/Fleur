@@ -197,12 +197,12 @@ Content-Length: 166
 
 | # | Changement | Compatible ou cassant | Justification (1 phrase) |
 |---|------------|-----------------------|--------------------------|
-| 1 | Ajouter le champ `email` | | |
-| 2 | Renommer `date_cmd` en `date_commande` | | |
-| 3 | Passer `montant` à un objet `{valeur, devise}` | | |
-| 4 | Ajouter le paramètre facultatif `?statut=` | | |
-| 5 | Entourer la liste d'un objet `{ "data": [...] }` | | |
-| 6 | Renvoyer 404 au lieu d'une liste vide | | |
+| 1 | Ajouter le champ `email` | Compatible | Un client existant peut ignorer ce nouveau champ|
+| 2 | Renommer `date_cmd` en `date_commande` | cassant | un client qui recherche date_cmd ne trouvera plus rien si le nom de la colonne est renommée |
+| 3 | Passer `montant` à un objet `{valeur, devise}` | cassant | car le type a changé, un client qui attend un nombre recevra désormais un objet donc le traitement antérieur n'est plus compatible |
+| 4 | Ajouter le paramètre facultatif `?statut=` | Compatible | Uniquement si le paramètre est facultatif car le client peut juste ignorer ce nouveau paramètre|
+| 5 | Entourer la liste d'un objet `{ "data": [...] }` | cassant | un client qui attend un tableau json a la racine recevra un objet contenant data ce qui nécessite d'adapter le traitement|
+| 6 | Renvoyer 404 au lieu d'une liste vide | cassant | Un client qui attend code HTTP 200 et une liste vide devra gérer le nouveau code 404 |
 
 ---
 
@@ -210,42 +210,39 @@ Content-Length: 166
 
 **Partie 2 — Que renvoie l'API quand la table est vide ? Est-ce du JSON valide ?**
 
-…
+L'api renvoie un tableau de JSON vide, c'est un JSON valide
 
 **Partie 7 — Pourquoi n'est-il pas nécessaire de dupliquer le SQL entre la v1 et la v2 ?**
 
-…
+Car v1 et v2 utilisent les mêmes modèles pour accèder aux commandes
 
 **Partie 7 — Où modifier le code si une nouvelle règle de validation apparaît ? Combien de fichiers sont concernés ?**
 
-…
+La règle de validation se modifie dans le modèle, donc un seul fichier concerné le modèle en question
 
 **Partie 7 — Quel changement du cahier aurait pu être ajouté à la v1 sans la casser ? Pourquoi ne l'a-t-on pas fait ?**
 
-…
+L'ajout du paramètre facultatif ?statut=; cela a été géré dans la V2
 
 ---
-
 ## 5. Test de non-régression de la v1
 
 | Appel testé | Réponse identique avant/après la v2 ? (oui/non) | Si non, correction apportée |
 |-------------|-----------------------------------------------|-----------------------------|
-| Liste | | |
-| Un élément | | |
-| Élément inexistant (404) | | |
-| Création | | |
-| Validation (400) | | |
-| Suppression | | |
-
+| Liste | Non au premier essai, puis oui | Erreur 500 `Class "CommandePresenterV1" not found` : le fichier du présentateur n'était pas chargé. Correction : ajout du `require_once` de `CommandePresenterV1.php` dans `config/bootstrap.php`. Ensuite `diff` vide. |
+| Un élément | Non au premier essai, puis oui | Même cause (500, classe introuvable), même correction. Testé par id (`/commandes/4`) et par référence (`/commandes/CMD-10062F810B`). |
+| Élément inexistant (404) | Oui | Aucune. Corps `{"erreur":"Commande introuvable"}` et code 404 identiques. La route inconnue (`/api/v1/inconnu`) est aussi identique. |
+| Création | Oui (cas d'erreur) | Aucune. JSON invalide, données invalides et client inconnu renvoient les mêmes 400 avant et après. |
+| Validation (400) | Oui | Aucune. POST avec `{"client_id":"x"}` et PUT avec un statut invalide renvoient le même corps et le même code. |
+| Suppression | Oui (cas d'erreur) | Aucune. `DELETE` d'une commande inexistante renvoie le même 404. |
 ---
 
 ## 6. Difficultés rencontrées
 
 | Partie | Difficulté | Solution trouvée (ou question restée ouverte) |
 |--------|------------|-----------------------------------------------|
-| | | |
-| | | |
-| | | |
+| 6 | Différenciation entre cassant et compatible|  Demande à claude la différence entre les deux|
+| 7 | Logique du presenter| Demande à un ami |
 
 ---
 
@@ -255,13 +252,19 @@ L'IA est autorisée. Notez chaque usage significatif.
 
 | Partie | Outil utilisé | Demande formulée (résumé) | Réponse utilisée telle quelle, adaptée ou rejetée ? | Vérification faite (test, lecture, curl) |
 |--------|---------------|---------------------------|------------------------------------------------------|-------------------------------------------|
-| | | | | |
-| | | | | |
-| | | | | |
+| Partie2|Claude |Donne moi la fonction lire (contexte déja instauré) | utilisé telle quelle | avec le curl ci dessous que le tp dit de faire|
+| Partie4|Claude |Creation des fonctions crud |adaptée |le curl ci dessous que le tp dit de faire |
+| Partie5|Claude |Creation de la méthode commune valider |adaptée |avec le curl ci dessous que le tp dit de faire |
+| Partie6|Claude |Explique moi la différence entre une fonctionnalité cassante et compatible lors de l'ajout d'une nouvelle version d'un api |prise telle quelle |test de modifications du code |
+| Partie7|Claude |Génération des test_v(1,2) et les commandes ref |adaptée |en executant les commandes de comparaison|
+| Partie8|Claude |Création de deprecationMiddleware |prise telle quelle |curl que le tp dit de faire|
+
+
 
 Question : citez une proposition de l'IA que vous avez dû corriger, et expliquez l'erreur.
 
-…
+Sur la partie 4 lors de la création des méthodes POST, PUT, DELETE; il a donné du code qui ne suit pas la hierarchie syntaxe ,convention
+J'ai du modifier nom de variables, architecture
 
 ---
 
@@ -269,8 +272,8 @@ Question : citez une proposition de l'IA que vous avez dû corriger, et explique
 
 | Membre | Parties principalement réalisées | Parties relues ou testées pour l'autre |
 |--------|----------------------------------|----------------------------------------|
-| | | |
-| | | |
+| 1 |1-8 | 6-7-8|
+| 2| 9-10| 9-10|
 
 ---
 
@@ -278,12 +281,12 @@ Question : citez une proposition de l'IA que vous avez dû corriger, et explique
 
 **Trois notions retenues :**
 
-1. …
-2. …
-3. …
+1. Presenter : sers a renvoyer une réponse sous plusieurs formes différentes
+2. Test de différenciation entre deux versions d'api
+3. Middleware : Un code qui s'execute avant le controlleur, ici il sert à avertir que la v1 est obsolète
 
 **Une chose à améliorer dans votre API si vous aviez deux heures de plus :**
 
-…
+Authentification de l'api
 
 
