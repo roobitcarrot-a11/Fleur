@@ -34,31 +34,155 @@ Collez, pour chaque partie terminée, la commande `curl` utilisée et les premi�
 ### Partie 2 — `GET /api/v1/commandes`
 
 ```
-(commande + réponse)
+ curl -i http://localhost:8000/api/v1/commandes
+HTTP/1.1 200 OK
+Host: localhost:8000
+Date: Wed, 16 Dec 2026 19:47:36 GMT
+Connection: close
+X-Powered-By: PHP/8.5.4
+Set-Cookie: PHPSESSID=2515b4022475d949920b74731d6d8a6b; path=/; HttpOnly; SameSite=Lax
+Expires: Thu, 19 Nov 1981 08:52:00 GMT
+Cache-Control: no-store, no-cache, must-revalidate
+Pragma: no-cache
+Content-Type: application/json
+Content-Length: 2263
+
+[{"database_id":5,"id":"CMD-ADF93DA6AA","client_id":2,"client_nom":"Client D\u00e9monstration","client_email":"client@tianapetals.test","adresse_livraison":"Lot II M 24, Antananarivo (adresse de d\u00e9monstration)","mode_paiement":"cash","reference_paiement":null,"total":279.3,"statut":"en cours","livreur":"Marouane","created_at":"2026-12-09 19:10:31","articles":[{"produit_id":1,"nom":"Bouquet de lys","quantite":7,"prix_unitaire":39.9,"sous_total":279.3}]},{"database_id":4,"id":"CMD-10062F810B","client_id":2,"client_nom":"Client D\u00e9monstration","client_email":"client@tianapetals.test","adresse_livraison":"Lot II M 24, Antananarivo (adresse de d\u00e9monstration)","mode_paiement":"cash","reference_paiement":null,"total":32.45,"statut":"annul\u00e9","livreur":null,"created_at":"2026-12-09 19:02:26","articles":[{"produit_id":6,"nom":"Bouquet lys + rose + orchid\u00e9e","quantite":1,"prix_unitaire":32.45,"sous_total":32.45}]},{"database_id":3,"id":"CMD-A4EE2EE7A8","client_id":2,"client_nom":"Client D\u00e9monstration","client_email":"client@tianapetals.test","adresse_livraison":"Lot II M 24, Antananarivo (adresse de d\u00e9monstration)","mode_paiement":"mobile_money","reference_paiement":"gdg","total":79.82,"statut":"livr\u00e9","livreur":"Marouane","created_at":"2026-12-09 18:38:59","articles":[{"produit_id":1,"nom":"Bouquet de lys","quantite":1,"prix_unitaire":39.9,"sous_total":39.9},{"produit_id":2,"nom":"Bouquet de roses","quantite":1,"prix_unitaire":39.92,"sous_total":39.92}]},{"database_id":2,"id":"TP-DEMO-2026-002","client_id":2,"client_nom":"Client D\u00e9monstration","client_email":"client@tianapetals.test","adresse_livraison":"Lot II M 24, Antananarivo (adresse de d\u00e9monstration)","mode_paiement":"cash","reference_paiement":null,"total":43.45,"statut":"en attente","livreur":null,"created_at":"2026-12-08 06:27:51","articles":[]},{"database_id":1,"id":"TP-DEMO-2026-001","client_id":2,"client_nom":"Client D\u00e9monstration","client_email":"client@tianapetals.test","adresse_livraison":"Lot II M 24, Antananarivo (adresse de d\u00e9monstration)","mode_paiement":"mobile_money","reference_paiement":"DEMO-MM-001","total":82.99,"statut":"en cours","livreur":"Marouane","created_at":"2026-12-08 06:27:51","articles":[]}] 
 ```
 
 ### Partie 3 — 404 JSON
 
 ```
-(commande + réponse)
+ curl -i http://localhost:8000/api/v1/commandes/99999
+HTTP/1.1 404 Not Found
+Host: localhost:8000
+Date: Wed, 16 Dec 2026 19:48:13 GMT
+Connection: close
+X-Powered-By: PHP/8.5.4
+Set-Cookie: PHPSESSID=32eb71c4a34e024bf74786972ccf2509; path=/; HttpOnly; SameSite=Lax
+Expires: Thu, 19 Nov 1981 08:52:00 GMT
+Cache-Control: no-store, no-cache, must-revalidate
+Pragma: no-cache
+Content-Type: application/json
+Content-Length: 33
+
+{"erreur":"Commande introuvable"} 
+
 ```
+
+```
+ curl -i http://localhost:8000/api/v1/inconnu   curl -i http://localhost:8000/api/v1/inconnu             
+HTTP/1.1 404 Not Found
+Host: localhost:8000
+Date: Wed, 16 Dec 2026 19:48:50 GMT
+Connection: close
+X-Powered-By: PHP/8.5.4
+Set-Cookie: PHPSESSID=2ea73abbf4d18ff7b78f37859b4b635d; path=/; HttpOnly; SameSite=Lax
+Expires: Thu, 19 Nov 1981 08:52:00 GMT
+Cache-Control: no-store, no-cache, must-revalidate
+Pragma: no-cache
+Content-Type: application/json
+Content-Length: 30
+
+{"erreur":"Route introuvable"} 
+```
+
 
 ### Partie 4 — POST / PUT / DELETE
 
+```bash
+#Création
+ curl -i -X POST http://localhost:8000/api/v1/commandes   -H "Content-Type: appli
+cation/json"   -d '{"client_id":2,"mode_paiement":"cash","articles":[{"produit_id":1,"quantite":1}]}'
+HTTP/1.1 201 Created
+Host: localhost:8000
+Date: Wed, 16 Dec 2026 19:59:48 GMT
+Connection: close
+X-Powered-By: PHP/8.5.4
+Set-Cookie: PHPSESSID=1aaa608e28244fe464e30ebd64d627b8; path=/; HttpOnly; SameSite=Lax
+Expires: Thu, 19 Nov 1981 08:52:00 GMT
+Cache-Control: no-store, no-cache, must-revalidate
+Pragma: no-cache
+Location: /api/v1/commandes/CMD-4228F5B741
+Content-Type: application/json
+Content-Length: 454
+
+{"database_id":7,"id":"CMD-4228F5B741","client_id":2,"client_nom":"Client D\u00e9monstration","client_email":"client@tianapetals.test","adresse_livraison":"Lot II M 24, Antananarivo (adresse de d\u00e9monstration)","mode_paiement":"cash","reference_paiement":null,"total":39.9,"statut":"en attente","livreur":null,"created_at":"2026-12-16 19:59:48","articles":[{"produit_id":1,"nom":"Bouquet de lys","quantite":1,"prix_unitaire":39.9,"sous_total":39.9}]} 
 ```
-(commandes + codes de statut obtenus)
+
+```bash
+# Modification
+lavi@lavi-HP-ZBook-15-G2:~/Documents/S5/Web-ral a/Flight/Bnm/Fleur/fleurs-test$ curl -i -X PUT http://localhost:8000/api/v1/commandes/CMD-4228F5B741 \
+  -H "Content-Type: application/json" \
+  -d '{"statut":"en cours","livreur":"Marouane"}'
+HTTP/1.1 200 OK
+Host: localhost:8000
+Date: Wed, 16 Dec 2026 20:02:43 GMT
+Connection: close
+X-Powered-By: PHP/8.5.4
+Set-Cookie: PHPSESSID=b975e27a1cfcbb297b832e3313561726; path=/; HttpOnly; SameSite=Lax
+Expires: Thu, 19 Nov 1981 08:52:00 GMT
+Cache-Control: no-store, no-cache, must-revalidate
+Pragma: no-cache
+Content-Type: application/json
+Content-Length: 458
+
+{"database_id":7,"id":"CMD-4228F5B741","client_id":2,"client_nom":"Client D\u00e9monstration","client_email":"client@tianapetals.test","adresse_livraison":"Lot II M 24, Antananarivo (adresse de d\u00e9monstration)","mode_paiement":"cash","reference_paiement":null,"total":39.9,"statut":"en cours","livreur":"Marouane","created_at":"2026-12-16 19:59:48","articles":[{"produit_id":1,"nom":"Bouquet de lys","quantite":1,"prix_unitaire":39.9,"sous_total":39.9}]}lavi@lavi-HP-ZBook-15-G2:~/Documents/S5/Web-ral a/Flight/Bnm/Fleur/fleurs-test$ 
+
 ```
+
+```bash
+#Suppression
+lavi@lavi-HP-ZBook-15-G2:~/Documents/S5/Web-ral a/Flight/Bnm/Fleur/fleurs-test$ curl -i -X DELETE http://localhost:8000/api/v1/commandes/CMD-4228F5B741 # 204, sans corps
+HTTP/1.1 204 No Content
+Host: localhost:8000
+Date: Wed, 16 Dec 2026 20:03:31 GMT
+Connection: close
+X-Powered-By: PHP/8.5.4
+Set-Cookie: PHPSESSID=e9a981559b5f7adb0aae2c10ae675495; path=/; HttpOnly; SameSite=Lax
+Expires: Thu, 19 Nov 1981 08:52:00 GMT
+Cache-Control: no-store, no-cache, must-revalidate
+Pragma: no-cache
+Content-type: text/html; charset=UTF-8
+
+lavi@lavi-HP-ZBook-15-G2:~/Documents/S5/Web-ral a/Flight/Bnm/Fleur/fleurs-test$ 
+
+
+```
+
+
+
 
 ### Partie 5 — Validation (400)
 
 ```
-(commande + réponse)
+lavi@lavi-HP-ZBook-15-G2:~/Documents/S5/Web-ral a/Flight/Bnm/Fleur/fleurs-test$ curl -i -X POST http://localhost:8000/api/v1/commandes \
+  -H "Content-Type: application/json" -d '{"client":"","montant":-5}'
+HTTP/1.1 400 Bad Request
+Host: localhost:8000
+Date: Wed, 16 Dec 2026 20:04:04 GMT
+Connection: close
+X-Powered-By: PHP/8.5.4
+Set-Cookie: PHPSESSID=a753fafbb93935576206dfb5fe4a6dda; path=/; HttpOnly; SameSite=Lax
+Expires: Thu, 19 Nov 1981 08:52:00 GMT
+Cache-Control: no-store, no-cache, must-revalidate
+Pragma: no-cache
+Content-Type: application/json
+Content-Length: 166
+
+{"erreur":"Donn\u00e9es invalides","details":{"client_id":"entier positif attendu","mode_paiement":"valeur attendue : mobile_money ou cash","articles":"obligatoire"}}lavi@lavi-HP-ZBook-15-G2:~/Documents/S5/Web-ral a/Flight/Bnm/Fleur/fleurs-test$ 
+
+
 ```
 
 ### Partie 7 — Liste v2 avec pagination et filtre
 
 ```
-(commande + réponse)
+ curl -s -G http://localhost:8000/api/v2/commandes \
+  --data-urlencode "page=1" \
+  --data-urlencode "limite=5" \
+  --data-urlencode "statut=en cours"
+{"data":[{"id":"CMD-ADF93DA6AA","client":"Client D\u00e9monstration","montant":{"valeur":279.3,"devise":"MGA"},"statut":"en cours","date_commande":"2026-12-09 19:10:31"},{"id":"TP-DEMO-2026-001","client":"Client D\u00e9monstration","montant":{"valeur":82.99,"devise":"MGA"},"statut":"en cours","date_commande":"2026-12-08 06:27:51"}],"meta":{"page":1,"limite":5,"total":2}}
 ```
 
 ### Partie 8 — En-têtes de dépréciation sur la v1
