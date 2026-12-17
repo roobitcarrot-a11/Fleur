@@ -6,7 +6,7 @@ Flight::group('/api/v1', function () {
     Flight::route('PUT /commandes/@id',  [CommandeControllerV1::class, 'modifier']);
     Flight::route('DELETE /commandes/@id',[CommandeControllerV1::class, 'supprimer']);
 
-});
+},[new DeprecationMiddleware()]);
 
 
 Flight::map('notFound', function () {
